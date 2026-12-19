@@ -1,0 +1,45 @@
+name: Publish PixelWin 0.1.4 preview
+on:
+  push:
+    branches: [delivery-014]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: transfer
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: project
+      - name: Verify the signed build and source
+        run: |
+          cat transfer/files/source.zip.* > PixelWin-0.1.4-source.zip
+          cat transfer/files/arm64.apk.* > PixelWin-0.1.4-arm64.apk
+          echo '6cd288f0a95e0feded36b390446bfe915a096dcb77e6e27dcd23d907b42be206  PixelWin-0.1.4-arm64.apk' > SHA256SUMS
+          echo '48ddc4ae769d952817f4c6078427ec66393469e973639907ef2d82b657da544a  PixelWin-0.1.4-source.zip' >> SHA256SUMS
+          sha256sum -c SHA256SUMS
+          unzip -q PixelWin-0.1.4-source.zip
+          python3 PixelWin/tests/package_check.py PixelWin-0.1.4-arm64.apk
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --print-certs PixelWin-0.1.4-arm64.apk
+      - name: Import source and publish the verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rsync -a --exclude=.github --exclude=.git PixelWin/ project/
+          cd project
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          if ! git diff --cached --quiet; then
+            git commit -m "Import PixelWin 0.1.4 Android project and tests"
+            git push origin HEAD:main
+          fi
+          gh release create v0.1.4-preview --target "$(git rev-parse HEAD)" --prerelease --title 'PixelWin 0.1.4 preview' --notes 'Experimental ARM64 build for Android 14+. Windows 10-style Wine environment with 720p to 1080p FSR. First setup downloads about 700 MB. Conflicts with Winlator Cmod. Back up your data. Physical device tests, Steam login and game performance are unverified. See README and THIRD_PARTY.md.' ../PixelWin-0.1.4-arm64.apk ../PixelWin-0.1.4-source.zip ../SHA256SUMS
+          gh release view v0.1.4-preview --json assets,url
+          gh release download v0.1.4-preview --pattern '*.apk' -D ../check
+          cmp ../check/PixelWin-0.1.4-arm64.apk ../PixelWin-0.1.4-arm64.apk
