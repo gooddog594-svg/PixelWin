@@ -1,0 +1,11 @@
+b444bf0735ff495c039dbd099208b808d7e6f642e9601fa86dc50da86479c48a  app/src/main/jniLibs/arm64-v8a/libSDL2.so
+72fb647096325282e78dd83879528d9a2d360579d4a6ed07f607af42df9ce524  app/src/main/jniLibs/arm64-v8a/libevshim.so
+9edbccc42de49244d42a5e8fdc001828cf5a5512f1705419bcd96e23783c2998  app/src/main/jniLibs/arm64-v8a/libltdl.so
+cd6c054dbc2c75d7d94d62c15267fb78d04cbdeeb4b8899fca01816f04620501  app/src/main/jniLibs/arm64-v8a/libopenxr_loader.so
+8c70e00959e42fded9306220198676aa0f3ba2d13a24b16f4c9854bd01cc2790  app/src/main/jniLibs/arm64-v8a/libpatchelf.so
+3a97a458ffc70732d167855bc97c7dea39cb338bfa7d74d4c851ab27f2ec2d54  app/src/main/jniLibs/arm64-v8a/libpulse.so
+a9511cd0984a12f235752af98c11f8a31971b10c1d62da324996d8c8a7e1d0c1  app/src/main/jniLibs/arm64-v8a/libpulseaudio.so
+c008c397967eb26fbc9bb1164998d8b62dc79179c8be27f299d5375f177981e1  app/src/main/jniLibs/arm64-v8a/libpulsecommon-13.0.so
+06bc87b6f725ee2e405648bc375eb7c3c2569731eae8d37ad8ccd31e8fa7f865  app/src/main/jniLibs/arm64-v8a/libpulsecore-13.0.so
+2df0fde1f7bbc4b9839e890ff8ab5dd3b73c82e31eb140be4f804c3dcb44fc2f  app/src/main/jniLibs/arm64-v8a/libsndfile.so
+1966cd97607606afa7d64452905e947b87c44cc40fedef91ddd6c9a13a96b649  app/src/main/jniLibs/arm64-v8a/libwinlator.so

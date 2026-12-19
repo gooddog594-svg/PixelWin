@@ -1,0 +1,3 @@
+PixelWin 0.1 development build. Android frontend adapted from coffincolors/winlator cmod_bionic commit 49bfb90fce932107cf6a7c1af62f910e7a1a2bfd. See Winlator.txt. Changes include Lite setup, file imports, download validation, launch routing, presets, profiling and the D3D11 test. New PixelWin code is MIT licensed.
+Native Android dependencies sourced from Winlator Cmod v13.1.1 include the Winlator JNI library, OpenXR loader, SDL2, evshim, patchelf, PulseAudio, libsndfile and libltdl. Upstream licenses apply. See THIRD_PARTY.md in the source archive. MidiSynth and soundfont notices accompany the source.
+Valve, Microsoft and Google do not sponsor this project. Steam and Windows are not included.

@@ -1,0 +1,25 @@
+"""Check the actual upstream runtime without executing any guest code."""
+import hashlib,sys,subprocess,zipfile,tarfile,io
+path=sys.argv[1]
+h=hashlib.sha256()
+with open(path,'rb') as f:
+    for chunk in iter(lambda:f.read(1024*1024),b''):h.update(chunk)
+assert h.hexdigest()=='a106e46f3da92263df269fcd1e2b4712b3a35f89e0aaa202e2b6821ab64a1fda'
+with zipfile.ZipFile(path) as z:
+    for name,expected in {
+        'imagefs.txz':['usr/lib/libevshim.so','usr/lib/libandroid-sysvshm.so'],
+        'proton-9.0-arm64ec.txz':['bin/wine','bin/wineserver','lib/wine/aarch64-windows/notepad.exe','lib/wine/aarch64-windows/taskmgr.exe','lib/wine/aarch64-windows/winecfg.exe','lib/wine/aarch64-windows/ntdll.dll','lib/wine/i386-windows/ntdll.dll'],
+        'proton-9.0-x86_64.txz':['bin/wine'],
+        'proton-9.0-arm64ec_container_pattern.tzst':['.wine/drive_c/windows/system32'],
+        'container_pattern_common.tzst':['home/xuser/.wine/drive_c/windows/wfm.exe','home/xuser/.wine/drive_c/windows/winhandler.exe'],
+        'graphics_driver/wrapper.tzst':['usr/lib/libvulkan_wrapper.so','usr/share/vulkan/icd.d/wrapper_icd.aarch64.json'],
+        'dxwrapper/dxvk-1.10.1.tzst':['system32/d3d11.dll','syswow64/d3d9.dll'],
+        'fexcore/fexcore-2507.tzst':['libarm64ecfex.dll','libwow64fex.dll'],
+        'box86_64/box64-0.3.7.tzst':['box64']
+    }.items():
+        with z.open('assets/'+name) as src:
+            data=src if name.endswith('txz') else io.BytesIO(subprocess.check_output(['zstd','-dc'],input=src.read()))
+            with tarfile.open(fileobj=data,mode='r|*') as archive:
+                names={e.name.removeprefix('./') for e in archive}
+            for suffix in expected: assert any(p==suffix or p.endswith('/'+suffix) for p in names),(name,suffix)
+            print(name,len(names),'entries',flush=True)

@@ -1,0 +1,12 @@
+# Provenance
+
+PixelWin edits are MIT licensed under LICENSE. Upstream code and binaries retain their respective terms.
+
+* [Winlator Cmod source](https://github.com/coffincolors/winlator/tree/49bfb90fce932107cf6a7c1af62f910e7a1a2bfd), MIT repository licence. Original BrunoSX notice retained. Cmod frontend, container manager, X server, controller stack, graphics and launch components are adapted here.
+* [Runtime and prebuilt ARM64 libraries](https://github.com/coffincolors/winlator/releases/tag/cmod_v13.1), Winlator-Cmod-v13.1.1.apk SHA-256 a106e46f3da92263df269fcd1e2b4712b3a35f89e0aaa202e2b6821ab64a1fda. The build uses release lib/arm64-v8a libraries except Conscrypt and Zstd. Zstd JNI comes from Maven. See native.sha256. The Android package contains no downloaded Linux filesystem, Wine prefixes or Windows installation media.
+* Native components include [SDL2](https://github.com/libsdl-org/SDL) (zlib), [OpenXR](https://github.com/KhronosGroup/OpenXR-SDK), [patchelf](https://github.com/NixOS/patchelf) (GPL), [PulseAudio](https://gitlab.freedesktop.org/pulseaudio/pulseaudio), [libsndfile](https://github.com/libsndfile/libsndfile) and libltdl. The upstream C++ tree is included for reference and is not rebuilt by Gradle. MidiSynth and soundfont notices are in app/libs and app/src/main/assets. Common licence texts are in assets/licenses.
+* Runtime dependencies include [Wine](https://www.winehq.org/), [Proton](https://github.com/ValveSoftware/Proton), [FEX](https://github.com/FEX-Emu/FEX), [Box64](https://github.com/ptitSeb/box64), [DXVK](https://github.com/doitsujin/dxvk) and [VKD3D-Proton](https://github.com/HansKristian-Work/vkd3d-proton). The Cmod version of Proton is an Android adaptation. No claim of official Valve support.
+* SteamSetup.exe is fetched from Valve on demand. The pinned SHA-256 is 7d3654531c32d941b8cae81c4137fc542172bfa9635f169cb392f245a0a12bcb. It is not included.
+
+This is a private development build. Full corresponding source, build flags and redistribution rights for all upstream binary dependencies and optional runtime assets have not been verified. Complete that review and supply matching source and notices before public binary redistribution.
+The optional EASU and RCAS shader code adapts AMD FidelityFX FSR 1 from https://github.com/GPUOpen-Effects/FidelityFX-FSR/blob/master/ffx-fsr/ffx_fsr1.h under the MIT terms included in app/src/main/assets/licenses/AMD-FSR.txt.

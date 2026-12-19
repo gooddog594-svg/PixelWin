@@ -1,0 +1,280 @@
+package com.winlator.cmod;
+
+import android.app.AlertDialog;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.preference.PreferenceManager;
+import com.winlator.cmod.container.*;
+import com.winlator.cmod.contents.ContentsManager;
+import com.winlator.cmod.core.RuntimeStore;
+import com.winlator.cmod.core.Transfer;
+import com.winlator.cmod.inputcontrols.ControllerManager;
+import com.winlator.cmod.xenvironment.*;
+import org.json.JSONObject;
+import java.io.*;
+
+public final class LiteActivity extends AppCompatActivity {
+    static final String[] modes={"Battery Saver","Balanced","Performance","Maximum Performance"};
+    static final String[] sizes={"1280x720","1280x720","1280x720","1280x720"};
+    static final int[] caps={30,40,60,0};
+    static final int MINT=0xff63bbff, GRAY=0xffbac6d1, BG=0xff171717;
+    LinearLayout panel;
+    TextView status;
+    Container lite;
+    boolean busy;
+    int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    TextView row(String s,int size,int color){
+        TextView t=new TextView(this);
+        t.setText(s);t.setTextColor(color);t.setTextSize(size);
+        t.setPadding(0,dp(10),0,dp(10));
+        panel.addView(t);return t;
+    }
+    void action(String label,boolean primary,Runnable r){
+        TextView t=row(label,16,Color.WHITE);
+        GradientDrawable shape=new GradientDrawable();
+        shape.setColor(primary?0xff0067b8:0xff303030);
+        t.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x55ffffff),shape,null));
+        t.setPadding(dp(16),dp(13),dp(16),dp(13));
+        ((LinearLayout.LayoutParams)t.getLayoutParams()).topMargin=dp(3);
+        t.setFocusable(true);t.setMinHeight(dp(48));
+        t.setOnClickListener(v->{if(!busy)r.run();});
+    }
+    @Override public void onCreate(Bundle b){
+        super.onCreate(b);
+        ControllerManager.getInstance().init(getApplicationContext());
+        if(getSupportActionBar()!=null)getSupportActionBar().hide();
+        PreferenceManager.getDefaultSharedPreferences(this).edit().putBoolean("dark_mode",true).apply();
+    }
+    @Override protected void onResume(){super.onResume();if(!busy)home();}
+    @Override public void onBackPressed(){if(!busy)finish();}
+    boolean ready(){
+        ImageFs img=ImageFs.find(this);
+        return RuntimeStore.file(this).length()==699660031L && img.isValid() &&
+            img.getVersion()>=ImageFsInstaller.LATEST_VERSION &&
+            intact(img);
+    }
+    boolean intact(ImageFs img){
+        for(String part:new String[]{"bin/wine","bin/wineserver","lib/wine/i386-windows/ntdll.dll","lib/wine/aarch64-windows/ntdll.dll"})
+            if(new File(img.getRootDir(),"opt/proton-9.0-arm64ec/"+part).length()==0)return false;
+        return true;
+    }
+    void home(){
+        busy=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        ScrollView root=new ScrollView(this);root.setBackgroundColor(BG);
+        panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(24),dp(26),dp(24),dp(36));root.addView(panel);
+        LinearLayout desktop=new LinearLayout(this);
+        desktop.setOrientation(LinearLayout.VERTICAL);
+        desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
+        setContentView(desktop);
+        row("PIXELWIN    /    0.1.4    PREVIEW",12,MINT).setLetterSpacing(.14f);
+        row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
+        status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
+        lite=null;
+        if(ready())for(Container c:new ContainerManager(this).getContainers())
+            if(c.id==getPreferences(0).getInt("lite",-1)){lite=c;break;}
+        if(lite==null){
+            row("Run Windows apps locally with Proton 9 ARM64EC, FEX and system Vulkan. No ISO required.",18,Color.WHITE);
+            row("Setup reads runtime files from the Winlator Cmod 13.1.1 release on GitHub. Allow 700 MB of data and 5 GB of free space. Keep this screen open.",15,GRAY);
+            action("Set up PixelWin Lite",true,this::setup);
+            row("Experimental build. Steam and games are untested. Only run software you trust. Windows programs share this app’s files.",14,GRAY);
+        }else{
+            if(!getPreferences(0).getBoolean("win10-"+lite.id,false)){
+                lite.setDesktopTheme("DARK,IMAGE,#0078D7");
+                lite.putExtra("desktopTheme",null);
+                lite.saveData();
+                getPreferences(0).edit().putBoolean("win10-"+lite.id,true).apply();
+            }
+            if(!getPreferences(0).getBoolean("display013",false)){
+                lite.setScreenSize("1280x720");
+                lite.saveData();
+                getSharedPreferences("output",0).edit().putBoolean("sharp",true).putBoolean("adaptive",false).apply();
+                getPreferences(0).edit().putBoolean("display013",true).apply();
+            }
+            row(lite.getScreenSize()+"  →  1920×1080  ·  FEX",14,MINT);
+            boolean installed=drive("Program Files (x86)/Steam/steam.exe").isFile();
+            action(installed?"Open Steam":"Install Steam from Valve",true,()->{
+                if(installed)launch("steam");
+                else task(()->Transfer.fetch("https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe",
+                    drive("SteamSetup.exe"),16777216,"7d3654531c32d941b8cae81c4137fc542172bfa9635f169cb392f245a0a12bcb",this::progress),()->launch("setup"));
+            });
+            if(installed)action("Installed Steam games",false,this::games);
+            action("Test x64 and Direct3D 11",false,()->task(()->{
+                try(InputStream in=getAssets().open("PixelProbe.exe")){
+                    Transfer.copy(in,drive("PixelProbe.exe"),1048576,null,this::progress);
+                }
+            },()->launch("probe")));
+            action("Windows 10-style desktop",false,()->launch("desktop"));
+            action("Import and run an EXE",false,()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),7));
+            if(drive("PixelWin.exe").isFile())action("Run last imported EXE",false,()->launch("import"));
+            action("Game shortcuts",false,()->manager(R.id.main_menu_shortcuts));
+            row("CONFIGURE",13,MINT).setLetterSpacing(.12f);
+            SharedPreferences graphics=getSharedPreferences("output",0);
+            boolean adaptive=graphics.getBoolean("adaptive",false), sharp=graphics.getBoolean("sharp",true);
+            action("Thermal display scaling   ·   "+(adaptive?"On":"Off"),false,()->{
+                graphics.edit().putBoolean("adaptive",!adaptive).apply();home();
+            });
+            action("FSR 1 · Experimental   ·   "+(sharp?"On":"Off"),false,()->{
+                graphics.edit().putBoolean("sharp",!sharp).apply();home();
+            });
+            action("Performance preset",false,this::presets);
+            action("Environments & graphics",false,()->manager(R.id.main_menu_containers));
+            action("Touch controls",false,()->manager(R.id.main_menu_input_controls));
+            action("Components",false,()->manager(R.id.main_menu_contents));
+            SharedPreferences prefs=getSharedPreferences("metrics",0);
+            boolean enabled=prefs.getBoolean("enabled",false);
+            action(enabled?"Stop recording sessions":"Record session metrics",false,()->{
+                prefs.edit().putBoolean("enabled",!enabled).apply();home();
+            });
+            if(SessionStats.file(this).length()>0)action("Export measurements",false,()->
+                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/csv")
+                    .putExtra(Intent.EXTRA_TITLE,"PixelWin.csv"),8));
+            PowerManager pm=getSystemService(PowerManager.class);
+            BatteryManager bm=getSystemService(BatteryManager.class);
+            row("Launcher PSS   "+Debug.getPss()/1024+" MiB\nBattery   "+bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)+"%\nThermal status   "+new String[]{"Normal","Light","Moderate","Severe","Critical","Emergency","Shutdown"}[pm.getCurrentThermalStatus()],15,GRAY);
+        }
+        if(lite!=null)desktop.addView(taskbar(),new LinearLayout.LayoutParams(-1,dp(50)));
+        row("Based on Winlator Cmod 13.1.1   ·   MIT",12,GRAY);
+    }
+    LinearLayout taskbar(){
+        LinearLayout bar=new LinearLayout(this);
+        bar.setBackgroundColor(0xff050505);
+        String[] labels={"Start","Desktop","Games"};
+        for(int i=0;i<labels.length;i++){
+            Button button=new Button(this, null,android.R.attr.borderlessButtonStyle);
+            button.setText(labels[i]);button.setAllCaps(false);
+            button.setTextSize(14);button.setTextColor(Color.WHITE);
+            button.setMinWidth(0);button.setMinimumWidth(0);button.setPadding(0,0,0,0);
+            final int slot=i;
+            button.setOnClickListener(v->{
+                if(busy)return;
+                if(slot==0)startMenu(v);
+                else if(slot==1)launch("desktop");
+                else if(drive("Program Files (x86)/Steam/steam.exe").isFile())games();
+                else manager(R.id.main_menu_shortcuts);
+            });
+            bar.addView(button,new LinearLayout.LayoutParams(0,-1,1));
+        }
+        TextClock clock=new TextClock(this);
+        clock.setTextSize(13);clock.setTextColor(Color.WHITE);clock.setGravity(Gravity.CENTER);
+        bar.addView(clock,new LinearLayout.LayoutParams(0,-1,1));
+        return bar;
+    }
+    void startMenu(View anchor){
+        PopupMenu menu=new PopupMenu(this,anchor,Gravity.START);
+        String[] titles={"File manager","Notepad","Task Manager","Wine configuration","Game shortcuts","Settings","Close PixelWin"};
+        Runnable[] tasks={()->launch("desktop"),()->launch("notepad"),()->launch("taskmgr"),
+            ()->launch("winecfg"),()->manager(R.id.main_menu_shortcuts),
+            ()->manager(R.id.main_menu_settings),this::finish};
+        for(int i=0;i<titles.length;i++)menu.getMenu().add(0,i+1,i,titles[i]);
+        menu.setOnMenuItemClickListener(item->{if(!busy)tasks[item.getItemId()-1].run();return true;});
+        menu.show();
+    }
+    void games(){
+        File folder=drive("Program Files (x86)/Steam/steamapps");
+        java.util.Map<String,String> entries=new java.util.LinkedHashMap<>();
+        task(()->entries.putAll(com.winlator.cmod.core.SteamLibrary.scan(folder)),()->{
+            home();
+            if(entries.isEmpty()){status.setText("No installed games found in the default Steam library.");return;}
+            String[] ids=entries.keySet().toArray(new String[0]);
+            new AlertDialog.Builder(this).setTitle("Launch through Steam")
+                .setItems(entries.values().toArray(new String[0]),(d,i)->gameProfile(ids[i],entries.get(ids[i]))).show();
+        });
+    }
+    void gameProfile(String id,String name){
+        SharedPreferences prefs=getSharedPreferences("profiles",0);
+        String[] options={"Use global settings",modes[0],modes[1],modes[2],modes[3]};
+        new AlertDialog.Builder(this).setTitle(name)
+            .setSingleChoiceItems(options,prefs.getInt(id,0),null)
+            .setPositiveButton("Save and launch",(dialog,w)->{
+                int choice=((AlertDialog)dialog).getListView().getCheckedItemPosition();
+                prefs.edit().putInt(id,choice).apply();
+                launch("game:"+id);
+            }).setNegativeButton("Cancel",null).show();
+    }
+    void manager(int id){startActivity(new Intent(this,MainActivity.class).putExtra("selected_menu_item_id",id));}
+    File drive(String path){return new File(lite.getRootDir(),".wine/drive_c/"+path);}
+    void launch(String target){
+        startActivity(new Intent(this,XServerDisplayActivity.class).putExtra("container_id",lite.id).putExtra("pixelwin",target));
+    }
+    void presets(){
+        String[] labels=new String[4];
+        for(int i=0;i<4;i++)labels[i]=modes[i]+"\n"+sizes[i]+"  ·  "+(caps[i]==0?"Uncapped":caps[i]+" FPS cap");
+        new AlertDialog.Builder(this).setTitle("DXVK preset").setItems(labels,(d,i)->{
+            lite.setScreenSize(sizes[i]);
+            lite.setDXWrapperConfig(lite.getDXWrapperConfig().replaceAll("framerate=[0-9]+","framerate="+caps[i]));
+            lite.saveData();home();status.setText(labels[i]);
+        }).show();
+    }
+    @Override protected void onActivityResult(int code,int result,Intent data){
+        super.onActivityResult(code,result,data);
+        if(code==8 && result==RESULT_OK && data!=null && data.getData()!=null){
+            task(()->{
+                try(InputStream in=new FileInputStream(SessionStats.file(this));
+                    OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
+                    if(out==null)throw new IOException("Cannot open export");
+                    byte[] buffer=new byte[32768];
+                    for(int n;(n=in.read(buffer))!=-1;)out.write(buffer,0,n);
+                }
+            },()->status.setText("Exported measurements"));
+            return;
+        }
+        if(code!=7||result!=RESULT_OK||data==null||data.getData()==null||lite==null)return;
+        new AlertDialog.Builder(this).setTitle("Run this program?").setMessage("This replaces the last imported EXE. It can access your Lite files, including Steam data. Only continue if you trust it.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Run",(d,w)->task(()->{
+                try(InputStream stream=getContentResolver().openInputStream(data.getData())){
+                    Transfer.copy(stream,drive("PixelWin.exe"),4L<<30,null,this::progress);
+                }
+            },()->launch("import"))).show();
+    }
+    interface Work {void run() throws Exception;}
+    void progress(long bytes){runOnUiThread(()->status.setText("Transferring   "+bytes/1000000+" MB"));}
+    void error(String message){home();status.setText("Setup or launch failed. "+message);}
+    void task(Work work,Runnable done){
+        busy=true;status.setText("Preparing files…");getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        new Thread(()->{
+            try{work.run();runOnUiThread(()->{if(!isDestroyed()){busy=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);done.run();}});}
+            catch(Exception e){runOnUiThread(()->{if(!isDestroyed())error(e.toString());});}
+        },"PixelWin IO").start();
+    }
+    void setup(){
+        task(()->{
+            File pack=RuntimeStore.file(this);
+            if(pack.length()!=699660031L){
+                if(pack.getParentFile().getUsableSpace()<5000000000L)throw new IOException("Free up 5 GB and retry.");
+                Transfer.fetch(RuntimeStore.URL,pack,699660031L,RuntimeStore.SHA,this::progress);
+            }
+        },()->{
+            busy=true;status.setText("Installing Proton and Linux…");
+            ImageFs img=ImageFs.find(this);
+            if(img.isValid() && (!intact(img)||img.getVersion()==0))
+                ImageFsInstaller.installFromAssets(this,this::create);
+            else ImageFsInstaller.installIfNeeded(this,this::create);
+        });
+    }
+    void create(){
+        if(isDestroyed())return;
+        if(!ready()){error("Incomplete runtime. Check storage and retry.");return;}
+        status.setText("Creating your Windows environment…");
+        try{
+            ContentsManager cm=new ContentsManager(this);cm.syncContents();
+            File shared=new File(getFilesDir(),"Shared");shared.mkdirs();
+            JSONObject config=new JSONObject().put("name","PixelWin Lite").put("wineVersion","proton-9.0-arm64ec")
+                .put("emulator","fexcore").put("wincomponents",Container.DEFAULT_WINCOMPONENTS)
+                .put("drives","D:"+shared).put("screenSize",sizes[1]).put("graphicsDriver","wrapper")
+                .put("graphicsDriverConfig",Container.DEFAULT_GRAPHICSDRIVERCONFIG.replace("adrenotoolsTurnip=1","adrenotoolsTurnip=0"))
+                .put("envVars","MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=256MB WINEESYNC=1 MANGOHUD=0")
+                .put("dxwrapper","dxvk").put("dxwrapperConfig",Container.DEFAULT_DXWRAPPERCONFIG.replace("framerate=0","framerate=40"));
+            new ContainerManager(this).createContainerAsync(config,cm,c->{
+                if(c!=null)getPreferences(0).edit().putInt("lite",c.id).apply();
+                if(!isDestroyed()){if(c==null)error("Prefix creation failed.");else home();}
+            });
+        }catch(Exception e){error(e.toString());}
+    }
+}
