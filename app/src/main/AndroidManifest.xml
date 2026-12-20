@@ -126,18 +126,6 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Provider for Winlator’s DocumentProvider or similar usage -->
-        <provider
-            android:name=".core.WinlatorFilesProvider"
-            android:authorities="com.winlator.cmod.core.WinlatorFilesProvider"
-            android:exported="false"
-            android:grantUriPermissions="true"
-            android:permission="android.permission.MANAGE_DOCUMENTS">
-            <intent-filter>
-                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
-            </intent-filter>
-        </provider>
-
         <activity
             android:name=".restore.RestoreActivity"
             android:process=":restore_process"
