@@ -17,7 +17,9 @@ public class TransferTest {
         File dir=Files.createTempDirectory("pwtest").toFile();
         File dst=new File(dir,"output");
         byte[] abc={97,98,99};
+        if(args.length>1 && !Transfer.matches(new File(args[1]),699660031L,"a106e46f3da92263df269fcd1e2b4712b3a35f89e0aaa202e2b6821ab64a1fda"))throw new AssertionError("Runtime mismatch");
         save(abc,dst,3,"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        if(!Transfer.matches(dst,3,"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")||Transfer.matches(dst,3,"bad")||Transfer.matches(dst,2,"bad"))throw new AssertionError("Cache verification failed");
         reject(abc,dst,3,"bad");
         reject(abc,dst,2,"bad");
         reject(abc,dst,3,null);

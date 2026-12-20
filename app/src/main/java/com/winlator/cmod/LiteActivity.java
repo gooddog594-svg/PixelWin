@@ -126,6 +126,7 @@ public final class LiteActivity extends AppCompatActivity {
             action("Performance preset",false,this::presets);
             action("Environments & graphics",false,()->manager(R.id.main_menu_containers));
             action("Touch controls",false,()->manager(R.id.main_menu_input_controls));
+            action("Check runtime archive",false,this::verifyArchive);
             action("Components",false,()->manager(R.id.main_menu_contents));
             SharedPreferences prefs=getSharedPreferences("metrics",0);
             boolean enabled=prefs.getBoolean("enabled",false);
@@ -237,16 +238,30 @@ public final class LiteActivity extends AppCompatActivity {
     void progress(long bytes){runOnUiThread(()->status.setText("Transferring   "+bytes/1000000+" MB"));}
     void error(String message){home();status.setText("Setup or launch failed. "+message);}
     void task(Work work,Runnable done){
-        busy=true;status.setText("Preparing files…");getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        busy=true;((ScrollView)panel.getParent()).scrollTo(0,0);status.setText("Preparing files…");getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         new Thread(()->{
             try{work.run();runOnUiThread(()->{if(!isDestroyed()){busy=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);done.run();}});}
             catch(Exception e){runOnUiThread(()->{if(!isDestroyed())error(e.toString());});}
         },"PixelWin IO").start();
     }
+    void verifyArchive(){
+        boolean[] valid={false};
+        task(()->valid[0]=Transfer.matches(RuntimeStore.file(this),699660031L,RuntimeStore.SHA),()->{
+            if(valid[0])status.setText("Runtime archive verified • SHA-256 matches");
+            else new AlertDialog.Builder(this).setTitle("Damaged runtime archive")
+                .setMessage("Download a verified replacement (700 MB)? Installed games and settings stay in place.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Download",(d,w)->task(()->{
+                    RuntimeStore.closeArchive();
+                    Transfer.fetch(RuntimeStore.URL,RuntimeStore.file(this),699660031L,RuntimeStore.SHA,this::progress);
+                },()->status.setText("Runtime archive replaced and verified."))).show();
+        });
+        status.setText("Checking runtime archive…");
+    }
     void setup(){
         task(()->{
             File pack=RuntimeStore.file(this);
-            if(pack.length()!=699660031L){
+            if(!Transfer.matches(pack,699660031L,RuntimeStore.SHA)){
+                RuntimeStore.closeArchive();
                 if(pack.getParentFile().getUsableSpace()<5000000000L)throw new IOException("Free up 5 GB and retry.");
                 Transfer.fetch(RuntimeStore.URL,pack,699660031L,RuntimeStore.SHA,this::progress);
             }

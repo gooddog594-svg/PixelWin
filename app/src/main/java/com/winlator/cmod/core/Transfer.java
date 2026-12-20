@@ -6,6 +6,17 @@ import java.security.*;
 import java.util.function.LongConsumer;
 
 public final class Transfer {
+    public static boolean matches(File src,long size,String expected) throws Exception {
+        if(!src.isFile() || src.length()!=size)return false;
+        MessageDigest digest=MessageDigest.getInstance("SHA-256");
+        try(InputStream in=new FileInputStream(src)){
+            byte[] buffer=new byte[131072];
+            for(int n;(n=in.read(buffer))!=-1;)digest.update(buffer,0,n);
+        }
+        StringBuilder hex=new StringBuilder();
+        for(byte b:digest.digest())hex.append(String.format("%02x",b&255));
+        return expected.equals(hex.toString());
+    }
     public static void fetch(String url, File to, long limit, String sha, LongConsumer progress) throws Exception {
         HttpURLConnection conn = (HttpURLConnection)new URL(url).openConnection();
         conn.setConnectTimeout(25000);
