@@ -840,6 +840,12 @@ public final class LiteActivity extends AppCompatActivity {
         SteamLibrary.SearchResult[] found=new SteamLibrary.SearchResult[1];
         task(()->found[0]=SteamLibrary.searchClients(root),()->{
             SteamLibrary.SearchResult result=found[0];
+            showSteamResults(root,result);
+        });
+        status.setText("Searching this environment’s C: drive for steam.exe…");
+    }
+
+    private void showSteamResults(File root,SteamLibrary.SearchResult result){
             String summary=(result.partial?"Partial search":"Search complete")+" · "+result.paths.size()+" Steam candidates";
             status.setText(summary);
             if(!foreground || isFinishing() || lite==null || !drive("").equals(root))return;
@@ -847,7 +853,8 @@ public final class LiteActivity extends AppCompatActivity {
                 .setNegativeButton("Close",null)
                 .setNeutralButton("Enter path",(d,w)->chooseSteamLocation());
             if(result.paths.isEmpty()){
-                dialog.setMessage("No readable steam.exe found in the folders checked. SteamSetup.exe is the installer. Try another environment or enter a known C: path.");
+                dialog.setMessage(result.details())
+                    .setPositiveButton("Other environments",(d,w)->findSteamEnvironments());
             }else{
                 java.util.ArrayList<String> paths=new java.util.ArrayList<>(result.paths.keySet());
                 paths.sort((a,b)->Boolean.compare(result.paths.get(b),result.paths.get(a)));
@@ -856,11 +863,12 @@ public final class LiteActivity extends AppCompatActivity {
                     String path=paths.get(i);
                     labels[i]=path+"\n"+(result.paths.get(path)?"steamui.dll present":"steamui.dll missing or unreadable");
                 }
-                dialog.setItems(labels,(d,index)->chooseSteamLocation(paths.get(index)));
+                dialog.setItems(labels,(d,index)->chooseSteamLocation(paths.get(index)))
+                    .setPositiveButton("Search details",(d,w)->new AlertDialog.Builder(this)
+                        .setTitle("Steam search").setMessage(result.details())
+                        .setPositiveButton("Back to results",(details,button)->showSteamResults(root,result)).show());
             }
             dialog.show();
-        });
-        status.setText("Searching this environment’s C: drive for steam.exe…");
     }
 
     private void chooseSteamLocation(){

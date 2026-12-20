@@ -132,7 +132,16 @@ public class SteamTest {
             || found.paths.keySet().stream().anyMatch(p->p.contains("LinkedValve")||p.contains("shortcut")||p.contains("empty")||p.contains("SteamSetup")))
             throw new AssertionError(found.paths);
         if(!SteamLibrary.client(drive.toFile()).equals(custom.toFile()))throw new AssertionError("search changed client");
-        if(!SteamLibrary.searchClients(test.resolve("absent").toFile()).partial)throw new AssertionError("inaccessible drive");
+        String details=found.details();
+        for(String expected:new String[]{"C:\\empty\\steam.exe — empty","C:\\shortcut\\steam.exe — symbolic link","SteamSetup.exe"})
+            if(!details.contains(expected))throw new AssertionError(details);
+        var inaccessible=SteamLibrary.searchClients(test.resolve("absent").toFile());
+        if(!inaccessible.partial || !inaccessible.details().contains("could not be read"))throw new AssertionError("inaccessible drive");
+        Path broken=Files.createDirectories(test.resolve("broken"));
+        for(int j=0;j<12;j++) Files.createFile(Files.createDirectories(broken.resolve("dir"+j)).resolve("steam.exe"));
+        String summary=SteamLibrary.searchClients(broken.toFile()).details();
+        if(!summary.contains("Skipped Steam files: 12") || !summary.contains("Showing the first eight") || summary.contains(test.toString()))
+            throw new AssertionError(summary);
         System.out.println("C drive search, UI status, link exclusion and incomplete scan passed");
         Files.delete(custom);
         if(!SteamLibrary.client(drive.toFile()).equals(stub.toFile()))throw new AssertionError("stale path");

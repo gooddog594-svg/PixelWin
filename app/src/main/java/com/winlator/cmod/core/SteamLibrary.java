@@ -79,6 +79,38 @@ public final class SteamLibrary {
     public static final class SearchResult {
         public final Map<String,Boolean> paths = new TreeMap<>();
         public boolean partial;
+        private final Set<String> reasons = new LinkedHashSet<>();
+        private final List<String> skipped = new ArrayList<>();
+        private int skippedCount, foldersChecked, installers;
+        private void incomplete(String reason) {
+            partial = true;
+            reasons.add(reason);
+        }
+        private void skip(File drive, File file, String reason) {
+            skippedCount++;
+            if (skipped.size() < 8) {
+                String path = drive.toPath().relativize(file.toPath()).toString().replace('/', '\\');
+                skipped.add("C:\\" + path + " — " + reason);
+            }
+        }
+        public String details() {
+            StringBuilder text = new StringBuilder("Folders checked: ").append(foldersChecked);
+            for (String reason : reasons) text.append("\n").append(reason);
+            if (installers > 0) text.append("\n\nFound SteamSetup.exe. This is the installer, not the Steam client.");
+            if (skippedCount > 0) {
+                text.append("\n\nSkipped Steam files: ").append(skippedCount);
+                for (String line : skipped) text.append("\n").append(line);
+                if (skippedCount > skipped.size()) text.append("\nShowing the first eight.");
+            }
+            if (paths.isEmpty()) {
+                text.append("\n\nNo selectable steam.exe found. ");
+                if (partial) text.append("Try Enter path if you know the folder. ");
+                text.append("Check other environments before running Steam setup. Back up saves before reinstalling.");
+            } else if (!paths.containsValue(true)) {
+                text.append("\n\nNo readable steamui.dll beside the listed clients. Open a trusted installation to finish updating.");
+            }
+            return text.toString();
+        }
     }
 
     // Search shallow folders first. Bound work even on drives with large game libraries.
@@ -91,27 +123,40 @@ public final class SteamLibrary {
         while (!queue.isEmpty()) {
             File folder = queue.remove();
             try (java.nio.file.DirectoryStream<java.nio.file.Path> files = Files.newDirectoryStream(folder.toPath())) {
+                result.foldersChecked++;
                 for (java.nio.file.Path path : files) {
                     if (++entries > 50000 || System.nanoTime()-start > 5000000000L || Thread.currentThread().isInterrupted()) {
-                        result.partial = true;
+                        result.incomplete(entries > 50000 ? "Reached the 50,000 entry limit." :
+                            Thread.currentThread().isInterrupted() ? "Search interrupted." : "Reached the five-second search limit.");
                         return result;
                     }
-                    if (Files.isSymbolicLink(path)) continue;
                     File file = path.toFile();
+                    boolean clientName = "steam.exe".equalsIgnoreCase(file.getName());
+                    if (Files.isSymbolicLink(path)) {
+                        if (clientName) result.skip(drive, file, "symbolic link");
+                        continue;
+                    }
+                    if (clientName && !readable(file)) {
+                        result.skip(drive, file, !file.isFile() ? "not a file" :
+                            file.length() == 0 ? "empty" : "unreadable");
+                        continue;
+                    }
+                    if ("steamsetup.exe".equalsIgnoreCase(file.getName()) && readable(file)) result.installers++;
                     if (file.isDirectory()) {
-                        if (folders >= 4096) result.partial = true;
+                        if (folders >= 4096) result.incomplete("Reached the 4,096 folder limit.");
                         else { queue.add(file); folders++; }
-                    } else if ("steam.exe".equalsIgnoreCase(file.getName()) && readable(file)) {
+                    } else if (clientName) {
                         String name = "C:\\" + drive.toPath().relativize(path).toString().replace('/', '\\');
                         try {
                             if (file.equals(resolveCustom(drive, name)))
                                 result.paths.put(name, readable(child(folder, "steamui.dll")));
-                        } catch (IOException invalid) { result.partial = true; }
-                        if (result.paths.size() >= 32) { result.partial = true; return result; }
+                            else result.skip(drive, file, "ambiguous path");
+                        } catch (IOException invalid) { result.skip(drive, file, "unsupported or unavailable path"); }
+                        if (result.paths.size() >= 32) { result.incomplete("Showing the first 32 matches."); return result; }
                     }
                 }
             } catch (IOException | java.nio.file.DirectoryIteratorException | SecurityException inaccessible) {
-                result.partial = true;
+                result.incomplete("One or more folders could not be read.");
             }
         }
         return result;
