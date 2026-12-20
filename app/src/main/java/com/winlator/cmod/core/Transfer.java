@@ -42,7 +42,7 @@ public final class Transfer {
                     FileOutputStream out=new FileOutputStream(partial,offset>0)){
                     byte[] buf=new byte[131072];
                     for(int n;(n=in.read(buf))!=-1;){
-                        if(n>size-offset)throw new IOException("Unexpected archive size");
+                        if(n>size-offset)throw new IOException("Unexpected download size");
                         out.write(buf,0,n);
                         offset+=n;
                         if(offset>=next){progress.accept(offset);next=offset+1048576;}
@@ -55,20 +55,22 @@ public final class Transfer {
         progress.accept(size);
         if(!matches(partial,size,sha)){
             partial.delete();
-            throw new IOException("Archive checksum failed. Retry to download a fresh copy.");
+            throw new IOException("Download checksum failed. Retry to download a fresh copy.");
         }
-        if(!partial.renameTo(target))throw new IOException("Cannot install verified archive");
+        if(!partial.renameTo(target))throw new IOException("Cannot install verified file");
     }
-    public static void fetch(String url, File to, long limit, String sha, LongConsumer progress) throws Exception {
-        HttpURLConnection conn = (HttpURLConnection)new URL(url).openConnection();
-        conn.setConnectTimeout(25000);
-        conn.setReadTimeout(60000);
-        conn.setRequestProperty("Accept-Encoding", "identity");
-        try {
-            if (conn.getResponseCode()!=200 || !conn.getURL().getProtocol().equals("https"))
-                throw new IOException("Download failed (HTTP " + conn.getResponseCode()+")");
-            try(InputStream in=conn.getInputStream()){copy(in,to,limit,sha,progress);}
-        } finally {conn.disconnect();}
+    // Keep unfinished downloads outside the Wine drive. Only publish a verified file.
+    public static synchronized void installer(URL url, File cache, File target, long size,
+                                              String sha, LongConsumer progress) throws Exception {
+        if (matches(target,size,sha)) {
+            progress.accept(size);
+            return;
+        }
+        if (!matches(cache,size,sha)) resume(url,cache,size,sha,progress);
+        try (InputStream in = new FileInputStream(cache)) {
+            copy(in,target,size,sha,ignored -> {});
+        }
+        progress.accept(size);
     }
     public static void copy(InputStream in, File to, long limit, String sha, LongConsumer progress) throws Exception {
         File tmp=File.createTempFile("pw-", ".part",to.getParentFile());

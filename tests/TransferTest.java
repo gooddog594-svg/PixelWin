@@ -53,6 +53,25 @@ public class TransferTest {
         File dir=Files.createTempDirectory("pwtest").toFile();
         File dst=new File(dir,"output");
         resumeTests(dst);
+        File cache=new File(dir,"installer");
+        String digest="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        URL offline=server(503,null,"",null);
+        Transfer.installer(offline,cache,dst,3,digest,n->{});
+        Files.writeString(dst.toPath(),"old");
+        try{Transfer.installer(server(200,null,"a",null),cache,dst,3,digest,n->{});throw new AssertionError();}
+        catch(EOFException expected){}
+        if(!Files.readString(dst.toPath()).equals("old"))throw new AssertionError();
+        Transfer.installer(server(206,"bytes 1-2/3","bc","bytes=1-"),cache,dst,3,digest,n->{});
+        Files.delete(dst.toPath());
+        Transfer.installer(offline,cache,dst,3,digest,n->{});
+        if(!Transfer.matches(dst,3,digest))throw new AssertionError();
+        Files.writeString(cache.toPath(),"bad");
+        Files.writeString(dst.toPath(),"old");
+        try{Transfer.installer(offline,cache,dst,3,digest,n->{});throw new AssertionError();}
+        catch(IOException expected){}
+        if(!Files.readString(dst.toPath()).equals("old"))throw new AssertionError();
+        Files.delete(cache.toPath());
+        System.out.println("Installer reuse, interruption, resume, offline restore and damaged cache passed");
         byte[] abc={97,98,99};
         if(args.length>1 && !Transfer.matches(new File(args[1]),699660031L,"a106e46f3da92263df269fcd1e2b4712b3a35f89e0aaa202e2b6821ab64a1fda"))throw new AssertionError("Runtime mismatch");
         save(abc,dst,3,"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");

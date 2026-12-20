@@ -176,7 +176,7 @@ public final class LiteActivity extends AppCompatActivity {
         desktop.setOrientation(LinearLayout.VERTICAL);
         desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(desktop);
-        row("PIXELWIN    /    0.1.10    DEV",12,MINT).setLetterSpacing(.14f);
+        row("PIXELWIN    /    0.1.11    DEV",12,MINT).setLetterSpacing(.14f);
         row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;
@@ -214,10 +214,16 @@ public final class LiteActivity extends AppCompatActivity {
                 "Battery Saver is controlled in Android settings.",14,GRAY);
             action(installed?"Open Steam":"Install Steam from Valve",true,()->{
                 if(installed)launch("steam");
-                else task(()->Transfer.fetch("https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe",
-                    drive("SteamSetup.exe"),16777216,"7d3654531c32d941b8cae81c4137fc542172bfa9635f169cb392f245a0a12bcb",this::progress),()->launch("setup"));
+                else installSteam();
             });
-            if(installed)action("Installed Steam games",false,this::games);
+            if(installed){
+                action("Installed Steam games",false,this::games);
+                action("Run Steam setup again",false,()->new AlertDialog.Builder(this)
+                    .setTitle("Run Valve’s installer again?")
+                    .setMessage("Use this if Steam setup was interrupted. Choose your existing Steam folder in the installer. Back up local saves first.")
+                    .setNegativeButton("Cancel",null)
+                    .setPositiveButton("Run setup",(dialog,which)->installSteam()).show());
+            }
             action("Test x64 and Direct3D 11",false,()->task(()->{
                 try(InputStream in=getAssets().open("PixelProbe.exe")){
                     Transfer.copy(in,drive("PixelProbe.exe"),1048576,null,this::progress);
@@ -322,6 +328,19 @@ public final class LiteActivity extends AppCompatActivity {
         for(int i=0;i<titles.length;i++)menu.getMenu().add(0,i+1,i,titles[i]);
         menu.setOnMenuItemClickListener(item->{if(!busy)tasks[item.getItemId()-1].run();return true;});
         menu.show();
+    }
+    private void installSteam(){
+        final long size=2380800L;
+        File target=drive("SteamSetup.exe");
+        File cache=new File(getCacheDir(),"steam-7d365453.exe");
+        task(()->Transfer.installer(
+            new java.net.URL("https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe"),
+            cache,target,size,"7d3654531c32d941b8cae81c4137fc542172bfa9635f169cb392f245a0a12bcb",
+            bytes->runOnUiThread(()->status.setText(bytes==size?"Preparing Steam setup…":
+                "Steam installer · "+(bytes*100/size)+"%"))),()->{
+            if(foreground && !isFinishing()) launch("setup");
+            else home();
+        });
     }
     void games(){
         File folder=drive("");
