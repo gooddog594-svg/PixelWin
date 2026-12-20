@@ -211,7 +211,35 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private Runnable configChangedCallback = null;
     private boolean isPaused = false;
     private boolean sessionActive;
-    private boolean closingSession;
+    private volatile boolean closingSession;
+    private volatile boolean firstFrame;
+    private volatile String startupStep = "Preparing Windows";
+    private android.app.AlertDialog startupWarning;
+    private final Runnable checkFirstFrame = () -> {
+        if (!firstFrame) showStartupWarning("No application window appeared in 90 seconds.\nLast step: " + startupStep, true);
+    };
+
+    private void showStartupWarning(String message, boolean timeout) {
+        if (isDestroyed() || isFinishing() || closingSession || (timeout && firstFrame)) return;
+        routeHandler.removeCallbacks(checkFirstFrame);
+        if (startupWarning != null) startupWarning.dismiss();
+        if (preloaderDialog != null) preloaderDialog.close();
+        String advice = getIntent().getBooleanExtra("steam_diagnostics", false)
+            ? "Check View last Wine debug log in the launcher."
+            : "Open Steam troubleshooting in the launcher for file checks.";
+        startupWarning = new android.app.AlertDialog.Builder(this)
+            .setTitle("Startup problem · " + getIntent().getStringExtra("pixelwin"))
+            .setMessage(message + "\n\n" + advice + "\n\nYou can keep waiting if setup is still running.")
+            .setPositiveButton("Return to launcher", (dialog, which) -> {
+                getSharedPreferences("startup", 0).edit().putBoolean("pauseOnce", true).apply();
+                exitApp();
+            })
+            .setNegativeButton(timeout ? "Keep waiting" : "Stay here", (dialog, which) -> {
+                if (!firstFrame) routeHandler.postDelayed(checkFirstFrame, 90000);
+            }).setCancelable(false).show();
+        if (timeout) timeoutDialog = startupWarning;
+    }
+    private android.app.AlertDialog timeoutDialog;
     private boolean isRelativeMouseMovement;
 
     // Inside the XServerDisplayActivity class
@@ -281,7 +309,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         if (sessionActive && preferences.getBoolean("gyro_enabled", false)) {
             sensorManager.registerListener(gyroListener, gyroSensor, SensorManager.SENSOR_DELAY_GAME);
         } else {
-            sensorManager.unregisterListener(gyroListener);
+            if (sensorManager != null && gyroListener != null) sensorManager.unregisterListener(gyroListener);
         }
     }
 
@@ -648,6 +676,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     if (counter != null) counter.incrementAndGet();
                     if (!winStarted[0]) {
                         xServerView.getRenderer().setCursorVisible(true);
+                        firstFrame = true;
+                        routeHandler.removeCallbacks(checkFirstFrame);
+                        routeHandler.post(() -> { if (timeoutDialog != null) timeoutDialog.dismiss(); });
                         preloaderDialog.closeOnUiThread();
                         winStarted[0] = true;
                     }
@@ -735,21 +766,28 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             }
             Executors.newSingleThreadExecutor().execute(() -> {
 
-                setupWineSystemFiles();
-                extractArm64ecInputDLLs(); // REQUIRED: Uses updated xinput1_3 main.c from x86_64 build, prevents crashes with 3+ players, avoids need for input shim dlls.
-//                extractx86_64InputDlls(); // Not needed but just in case.
-                extractGraphicsDriverFiles();
-                changeWineAudioDriver();
-
                 try {
+                    startupStep = "Preparing Wine files";
+                    setupWineSystemFiles();
+                    startupStep = "Installing input libraries";
+                    extractArm64ecInputDLLs();
+                    startupStep = "Preparing graphics drivers";
+                    extractGraphicsDriverFiles();
+                    startupStep = "Preparing audio";
+                    changeWineAudioDriver();
+                    if (closingSession || isDestroyed() || isFinishing()) return;
+                    startupStep = "Starting the Windows environment";
                     setupXEnvironment();
-                } catch (PackageManager.NameNotFoundException | IllegalStateException e) {
+                    startupStep = "Waiting for the first Windows application window";
+                } catch (Exception | LinkageError e) {
                     Log.e("PixelWin", "Session startup failed", e);
                     runOnUiThread(() -> {
-                        if (isDestroyed() || isFinishing()) return;
+                        if (closingSession || isDestroyed() || isFinishing()) return;
+                        routeHandler.removeCallbacks(checkFirstFrame);
+                        if (startupWarning != null) startupWarning.dismiss();
                         preloaderDialog.close();
                         new android.app.AlertDialog.Builder(this).setTitle("Launch failed")
-                            .setMessage(e.toString()).setPositiveButton("Close", null)
+                            .setMessage(startupStep + "\n" + e.toString()).setPositiveButton("Close", null)
                             .setOnDismissListener(dialog -> finish()).show();
                     });
                 }
@@ -936,6 +974,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     @Override
     public void onResume() {
         super.onResume();
+        if (getIntent().hasExtra("pixelwin") && !firstFrame && (startupWarning == null || !startupWarning.isShowing()))
+            routeHandler.postDelayed(checkFirstFrame, 90000);
         preferences.registerOnSharedPreferenceChangeListener(gyroPreference);
         if (environment != null) xServerView.onResume();
         if (!isPaused) resumeSession();
@@ -970,6 +1010,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     @Override
     public void onPause() {
+        routeHandler.removeCallbacks(checkFirstFrame);
         super.onPause();
         preferences.unregisterOnSharedPreferenceChangeListener(gyroPreference);
         pauseSession();
@@ -1033,6 +1074,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     @Override
     protected void onDestroy() {
+        routeHandler.removeCallbacks(checkFirstFrame);
+        if (startupWarning != null) startupWarning.dismiss();
         if (debugDialog != null) {
             ProcessHelper.removeDebugCallback(debugDialog);
             debugDialog.closeLog();
@@ -1693,21 +1736,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         guestProgramLauncherComponent = bionicLauncher;
         String pixelTarget = getIntent().getStringExtra("pixelwin");
         if (com.winlator.cmod.core.SteamLibrary.steamSession(pixelTarget) || "desktop".equals(pixelTarget)) {
-            bionicLauncher.setLaunchWarning(message -> runOnUiThread(() -> {
-                if (isDestroyed() || isFinishing() || closingSession) return;
-                preloaderDialog.close();
-                String advice = getIntent().getBooleanExtra("steam_diagnostics", false)
-                    ? "Check View last Wine debug log in the launcher."
-                    : "Open Steam troubleshooting in the launcher for file checks and diagnostic options.";
-                new android.app.AlertDialog.Builder(this)
-                    .setTitle("Startup problem · " + pixelTarget)
-                    .setMessage(message + "\n\n" + advice + "\n\nIf a window opened, you can keep the session running.")
-                    .setPositiveButton("Return to launcher", (dialog, which) -> {
-                        getSharedPreferences("startup", 0).edit().putBoolean("pauseOnce", true).apply();
-                        exitApp();
-                    })
-                    .setNegativeButton("Stay here", null).show();
-            }));
+            bionicLauncher.setLaunchWarning(message -> runOnUiThread(() -> showStartupWarning(message, false)));
         }
         glibcLauncher = null; // We're not using glibc in this case
 
@@ -1851,6 +1880,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         FEXCoreManager.createAppConfigFiles(this);
 
         // Start all environment components (XServer, Audio, etc.)
+        if (closingSession || isDestroyed() || isFinishing()) return;
         environment.startEnvironmentComponents();
 
         // (Optionally) run Winetricks after setup, if you wish

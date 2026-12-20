@@ -94,13 +94,21 @@ public abstract class ProcessHelper {
             ProcessBuilder pb = new ProcessBuilder(splitCommand);
             pb.directory(workingDir);
             pb.environment().putAll(EnvironmentManager.getEnvVars());
-            if (debugCallbacks.isEmpty()) {
+            final boolean capture;
+            synchronized (debugCallbacks) { capture = !debugCallbacks.isEmpty(); }
+            if (!capture) {
                 File null_file = new File("/dev/null");
                 pb.redirectError(null_file);
                 pb.redirectOutput(null_file);
             }
             //java.lang.Process process = Runtime.getRuntime().exec(splitCommand, envp, workingDir);
             java.lang.Process process = LaunchMonitor.start(pb, warning);
+
+            // Drain both pipes even if Android denies access to the PID field.
+            if (capture) {
+                createDebugThread(process.getInputStream());
+                createDebugThread(process.getErrorStream());
+            }
 
             // Accessing hidden field
             Log.d("ProcessHelper", "Accessing hidden field to get PID");
@@ -110,10 +118,7 @@ public abstract class ProcessHelper {
             pidField.setAccessible(false);
             Log.d("ProcessHelper", "Process started with pid: " + pid);
 
-            if (!debugCallbacks.isEmpty()) {
-                createDebugThread(process.getInputStream());
-                createDebugThread(process.getErrorStream());
-            }
+
 
         }
         catch (Exception e) {

@@ -201,17 +201,26 @@ public final class LiteActivity extends AppCompatActivity {
         }
     }
     @Override public void onBackPressed(){if(!busy)finish();}
-    boolean ready(){
-        if(!RuntimePack.installed(RuntimeStore.file(this)))return false;
+    String runtimeProblem(){
+        if(!RuntimePack.installed(RuntimeStore.file(this)))
+            return "Missing or incomplete runtime archive: "+RuntimeStore.file(this).getName();
         ImageFs img=ImageFs.find(this);
-        return img.isValid() &&
-            img.getVersion()>=ImageFsInstaller.LATEST_VERSION &&
-            intact(img);
+        String files=missingRuntimeFiles(img);
+        if(!files.isEmpty())return files;
+        if(!img.isValid())return "The Linux filesystem is incomplete.";
+        return img.getVersion()<ImageFsInstaller.LATEST_VERSION?"The Linux filesystem needs updating.":"";
     }
-    boolean intact(ImageFs img){
-        for(String part:new String[]{"bin/wine","bin/wineserver","lib/wine/i386-windows/ntdll.dll","lib/wine/aarch64-windows/ntdll.dll"})
-            if(new File(img.getRootDir(),"opt/proton-9.0-arm64ec/"+part).length()==0)return false;
-        return true;
+    boolean ready(){return runtimeProblem().isEmpty();}
+    boolean intact(ImageFs img){return missingRuntimeFiles(img).isEmpty();}
+    String missingRuntimeFiles(ImageFs img){
+        StringBuilder problems=new StringBuilder();
+        for(String part:new String[]{"bin/wine","bin/wineserver","lib/wine/i386-windows/ntdll.dll","lib/wine/aarch64-windows/ntdll.dll"}){
+            String path="opt/proton-9.0-arm64ec/"+part;
+            File file=new File(img.getRootDir(),path);
+            if(!file.isFile() || file.length()==0 || !file.canRead())
+                problems.append("/").append(path).append(!file.isFile()?" — missing":file.length()==0?" — empty":" — unreadable").append("\n");
+        }
+        return problems.toString().trim();
     }
     void home(){
         busy=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -227,11 +236,13 @@ public final class LiteActivity extends AppCompatActivity {
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;
         int savedId=getPreferences(0).getInt("lite",-1);
-        if(ready())for(Container c:new ContainerManager(this).getContainers())
+        String problem=runtimeProblem();
+        if(problem.isEmpty())for(Container c:new ContainerManager(this).getContainers())
             if(c.id==savedId && LiteRecovery.usable(c.getRootDir())){lite=c;break;}
         if(lite==null){
             row("Run Windows apps locally with Proton 9 ARM64EC, FEX and system Vulkan. No ISO required.",18,Color.WHITE);
             row("Setup reads runtime files from the Winlator Cmod 13.1.1 release on GitHub. Allow 700 MB of data and 5 GB of free space. Keep this screen open.",15,GRAY);
+            if(savedId>0 && !problem.isEmpty())row(problem,14,GRAY);
             if(savedId>0)row("Repair checks the runtime and reconnects your saved environment when available.",15,MINT);
             action(savedId>0?"Repair PixelWin Lite":"Set up PixelWin Lite",true,this::setupOptions);
             row("Experimental build. Steam and games are untested. Only run software you trust. Windows programs share this app’s files.",14,GRAY);
@@ -815,7 +826,8 @@ public final class LiteActivity extends AppCompatActivity {
     }
     void create(){
         if(isDestroyed())return;
-        if(!ready()){error("Incomplete runtime. Check storage and retry.");return;}
+        String problem=runtimeProblem();
+        if(!problem.isEmpty()){error(problem);return;}
         int savedId=getPreferences(0).getInt("lite",-1);
         java.util.ArrayList<Container> choices=new java.util.ArrayList<>();
         for(Container c:new ContainerManager(this).getContainers()){
