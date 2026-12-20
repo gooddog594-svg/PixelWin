@@ -558,9 +558,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         String selected=getIntent().getStringExtra("pixelwin");
         if(selected!=null && selected.startsWith("game:")){
             int profile=getSharedPreferences("profiles",0).getInt(selected.substring(5),0)-1;
-            if(profile>=0 && profile<LiteActivity.sizes.length){
-                screenSize=LiteActivity.sizes[profile];
-                dxwrapperConfig=dxwrapperConfig.replaceAll("framerate=[0-9]+","framerate="+LiteActivity.caps[profile]);
+            if(profile>=0 && profile<LiteActivity.modes.length){
+                screenSize=LiteActivity.GAME_SIZE;
+                dxwrapperConfig=LiteActivity.applyProfile(dxwrapperConfig,profile);
             }
         }
         winHandler.setInputType((byte) container.getInputType());

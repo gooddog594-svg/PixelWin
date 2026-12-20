@@ -1,5 +1,19 @@
 package com.winlator.cmod.core;
 public final class OutputScale {
+    // Profile positions are saved in Steam preferences. Append new choices only.
+    private static final int[] CAPS = {30, 40, 60, 0, 50};
+    public static int cap(int profile) {
+        return CAPS[profile];
+    }
+
+    public static String withCap(String config, int profile) {
+        String entry = "framerate=" + cap(profile);
+        if (config == null || config.isEmpty()) return entry;
+        if (config.startsWith("framerate=") || config.contains(",framerate="))
+            return config.replaceAll("(^|,)framerate=[^,]*", "$1" + entry);
+        return config + "," + entry;
+    }
+
     public static boolean nativeSize(int width, int height, int guestWidth, int guestHeight, float zoom) {
         return width > 0 && height > 0 && width == guestWidth && height == guestHeight && zoom == 1f;
     }

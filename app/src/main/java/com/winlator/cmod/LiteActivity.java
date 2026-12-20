@@ -13,15 +13,16 @@ import com.winlator.cmod.container.*;
 import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.core.RuntimeStore;
 import com.winlator.cmod.core.Transfer;
+import com.winlator.cmod.core.OutputScale;
 import com.winlator.cmod.inputcontrols.ControllerManager;
 import com.winlator.cmod.xenvironment.*;
 import org.json.JSONObject;
 import java.io.*;
 
 public final class LiteActivity extends AppCompatActivity {
-    static final String[] modes={"Battery Saver","Balanced","Performance","Maximum Performance"};
-    static final String[] sizes={"1280x720","1280x720","1280x720","1280x720"};
-    static final int[] caps={30,40,60,0};
+    static final String[] modes={"Battery Saver","Balanced","Performance","Maximum Performance","Efficient Performance"};
+    static final String GAME_SIZE="1280x720";
+
     static final int MINT=0xff63bbff, GRAY=0xffbac6d1, BG=0xff171717;
     LinearLayout panel;
     TextView status;
@@ -208,7 +209,15 @@ public final class LiteActivity extends AppCompatActivity {
             action("FSR 1 · Experimental   ·   "+(sharp?"On":"Off"),false,()->{
                 graphics.edit().putBoolean("sharp",!sharp).apply();home();
             });
-            action("Performance preset",false,this::presets);
+            String config=lite.getDXWrapperConfig();
+            String preset="Performance preset";
+            if(config!=null)for(int i=0;i<modes.length;i++){
+                if((","+config+",").contains(",framerate="+OutputScale.cap(i)+",")){
+                    preset+=" · "+(OutputScale.cap(i)==0?"Uncapped":OutputScale.cap(i)+" FPS");
+                    break;
+                }
+            }
+            action(preset,false,this::presets);
             action("Environments & graphics",false,()->manager(R.id.main_menu_containers));
             action("Touch controls",false,()->manager(R.id.main_menu_input_controls));
             action("Check runtime archive",false,this::verifyArchive);
@@ -275,7 +284,9 @@ public final class LiteActivity extends AppCompatActivity {
     }
     void gameProfile(String id,String name){
         SharedPreferences prefs=getSharedPreferences("profiles",0);
-        String[] options={"Use global settings",modes[0],modes[1],modes[2],modes[3]};
+        String[] options=new String[modes.length+1];
+        options[0]="Use global settings";
+        for(int i=0;i<modes.length;i++)options[i+1]=profileLabel(i);
         new AlertDialog.Builder(this).setTitle(name)
             .setSingleChoiceItems(options,prefs.getInt(id,0),null)
             .setPositiveButton("Save and launch",(dialog,w)->{
@@ -289,12 +300,20 @@ public final class LiteActivity extends AppCompatActivity {
     void launch(String target){
         startActivity(new Intent(this,XServerDisplayActivity.class).putExtra("container_id",lite.id).putExtra("pixelwin",target));
     }
+    private static String profileLabel(int i){
+        int fps=OutputScale.cap(i);
+        return modes[i]+" · "+(fps==0?"Uncapped":fps+" FPS cap");
+    }
+    static String applyProfile(String config,int profile){
+        return OutputScale.withCap(config==null || config.isEmpty()
+            ?Container.DEFAULT_DXWRAPPERCONFIG:config,profile);
+    }
     void presets(){
-        String[] labels=new String[4];
-        for(int i=0;i<4;i++)labels[i]=modes[i]+"\n"+sizes[i]+"  ·  "+(caps[i]==0?"Uncapped":caps[i]+" FPS cap");
+        String[] labels=new String[modes.length];
+        for(int i=0;i<labels.length;i++)labels[i]=profileLabel(i);
         new AlertDialog.Builder(this).setTitle("DXVK preset").setItems(labels,(d,i)->{
-            lite.setScreenSize(sizes[i]);
-            lite.setDXWrapperConfig(lite.getDXWrapperConfig().replaceAll("framerate=[0-9]+","framerate="+caps[i]));
+            lite.setScreenSize(GAME_SIZE);
+            lite.setDXWrapperConfig(applyProfile(lite.getDXWrapperConfig(),i));
             lite.saveData();home();status.setText(labels[i]);
         }).show();
     }
@@ -371,10 +390,10 @@ public final class LiteActivity extends AppCompatActivity {
             File shared=new File(getFilesDir(),"Shared");shared.mkdirs();
             JSONObject config=new JSONObject().put("name","PixelWin Lite").put("wineVersion","proton-9.0-arm64ec")
                 .put("emulator","fexcore").put("wincomponents",Container.DEFAULT_WINCOMPONENTS)
-                .put("drives","D:"+shared).put("screenSize",sizes[1]).put("graphicsDriver","wrapper")
+                .put("drives","D:"+shared).put("screenSize",GAME_SIZE).put("graphicsDriver","wrapper")
                 .put("graphicsDriverConfig",Container.DEFAULT_GRAPHICSDRIVERCONFIG.replace("adrenotoolsTurnip=1","adrenotoolsTurnip=0"))
                 .put("envVars","MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=256MB WINEESYNC=1 MANGOHUD=0")
-                .put("dxwrapper","dxvk").put("dxwrapperConfig",Container.DEFAULT_DXWRAPPERCONFIG.replace("framerate=0","framerate=40"));
+                .put("dxwrapper","dxvk").put("dxwrapperConfig",applyProfile(Container.DEFAULT_DXWRAPPERCONFIG,1));
             new ContainerManager(this).createContainerAsync(config,cm,c->{
                 if(c!=null)getPreferences(0).edit().putInt("lite",c.id).apply();
                 if(!isDestroyed()){if(c==null)error("Prefix creation failed.");else home();}
