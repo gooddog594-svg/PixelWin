@@ -736,8 +736,14 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
                 try {
                     setupXEnvironment();
-                } catch (PackageManager.NameNotFoundException e) {
-                    throw new RuntimeException(e);
+                } catch (PackageManager.NameNotFoundException | IllegalStateException e) {
+                    Log.e("PixelWin", "Session startup failed", e);
+                    runOnUiThread(() -> {
+                        if (isDestroyed() || isFinishing()) return;
+                        preloaderDialog.close();
+                        Toast.makeText(this, "Launch failed. Check the installation and try again.", Toast.LENGTH_LONG).show();
+                        finish();
+                    });
                 }
 
             });
@@ -2714,9 +2720,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             else if ("notepad".equals(launch)||"taskmgr".equals(launch)||"winecfg".equals(launch))
                 args = "\""+launch+".exe\"";
             else if ("probe".equals(launch)) args = "\"C:\\PixelProbe.exe\"";
-            else if ("steam".equals(launch)) args = "\"C:\\Program Files (x86)\\Steam\\steam.exe\"";
-            else if (launch!=null && launch.startsWith("game:") && com.winlator.cmod.core.SteamLibrary.valid(launch.substring(5)))
-                args = "\"C:\\Program Files (x86)\\Steam\\steam.exe\" -applaunch "+launch.substring(5);
+            else if ("steam".equals(launch) || (launch!=null && launch.startsWith("game:")
+                    && com.winlator.cmod.core.SteamLibrary.valid(launch.substring(5))))
+                args = com.winlator.cmod.core.SteamLibrary.command(
+                        new File(container.getRootDir(), ".wine/drive_c"),launch);
             else if ("import".equals(launch)) args = "\"C:\\PixelWin.exe\"";
             else if (envVars.has("EXTRA_EXEC_ARGS")) {
                 args += " " + envVars.get("EXTRA_EXEC_ARGS");

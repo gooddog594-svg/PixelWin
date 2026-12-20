@@ -74,7 +74,7 @@ public final class LiteActivity extends AppCompatActivity {
         bootDialog=null;
     }
     private boolean steamInstalled(){
-        return drive("Program Files (x86)/Steam/steam.exe").isFile();
+        return com.winlator.cmod.core.SteamLibrary.client(drive(""))!=null;
     }
     private void startPreferredSession(){
         int choice=getPreferences(0).getInt("boot",0);
@@ -155,7 +155,7 @@ public final class LiteActivity extends AppCompatActivity {
         desktop.setOrientation(LinearLayout.VERTICAL);
         desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(desktop);
-        row("PIXELWIN    /    0.1.8    DEV",12,MINT).setLetterSpacing(.14f);
+        row("PIXELWIN    /    0.1.9    DEV",12,MINT).setLetterSpacing(.14f);
         row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;
@@ -282,7 +282,7 @@ public final class LiteActivity extends AppCompatActivity {
                 if(busy)return;
                 if(slot==0)startMenu(v);
                 else if(slot==1)launch("desktop");
-                else if(drive("Program Files (x86)/Steam/steam.exe").isFile())games();
+                else if(steamInstalled())games();
                 else manager(R.id.main_menu_shortcuts);
             });
             bar.addView(button,new LinearLayout.LayoutParams(0,-1,1));
@@ -303,11 +303,13 @@ public final class LiteActivity extends AppCompatActivity {
         menu.show();
     }
     void games(){
-        File folder=drive("Program Files (x86)/Steam/steamapps");
+        File folder=drive("");
         java.util.Map<String,String> entries=new java.util.LinkedHashMap<>();
-        task(()->entries.putAll(com.winlator.cmod.core.SteamLibrary.scan(folder)),()->{
+        task(()->com.winlator.cmod.core.SteamLibrary.installed(folder).entrySet().stream()
+            .sorted(java.util.Map.Entry.comparingByValue(String.CASE_INSENSITIVE_ORDER))
+            .forEachOrdered(e->entries.put(e.getKey(),e.getValue())),()->{
             home();
-            if(entries.isEmpty()){status.setText("No installed games found in the default Steam library.");return;}
+            if(entries.isEmpty()){status.setText("No installed games found in Steam libraries on C drive.");return;}
             String[] ids=entries.keySet().toArray(new String[0]);
             new AlertDialog.Builder(this).setTitle("Launch through Steam")
                 .setItems(entries.values().toArray(new String[0]),(d,i)->gameProfile(ids[i],entries.get(ids[i]))).show();
@@ -376,6 +378,10 @@ public final class LiteActivity extends AppCompatActivity {
     void manager(int id){startActivity(new Intent(this,MainActivity.class).putExtra("selected_menu_item_id",id));}
     File drive(String path){return new File(lite.getRootDir(),".wine/drive_c/"+path);}
     void launch(String target){
+        if(("steam".equals(target)||target.startsWith("game:")) && !steamInstalled()){
+            error("Steam was moved or removed. Check its installation.");
+            return;
+        }
         startActivity(new Intent(this,XServerDisplayActivity.class).putExtra("container_id",lite.id).putExtra("pixelwin",target));
     }
     private static String profileLabel(int i){

@@ -29,6 +29,39 @@ public class SteamTest {
     if(!SteamLibrary.scan(dir.toFile()).equals(Map.of("10","Test game","20","Test game")))throw new AssertionError();
     for(Path f:Files.list(dir).toList())Files.delete(f);
     Files.delete(dir);
+    Path test=Files.createTempDirectory("steam-layouts");
+    try {
+        Path drive=Files.createDirectories(test.resolve("drive_c"));
+        Path steam=Files.createDirectories(drive.resolve("Program Files/Steam"));
+        Files.writeString(steam.resolve("Steam.exe"),"test");
+        Path apps=Files.createDirectories(steam.resolve("SteamApps"));
+        Files.writeString(apps.resolve("appmanifest_10.acf"),String.format(sample,"10","4"));
+        Path extra=Files.createDirectories(drive.resolve("Games/steamapps"));
+        Files.writeString(extra.resolve("appmanifest_20.acf"),String.format(sample,"20","4"));
+        Path outside=Files.createDirectories(test.resolve("outside/steamapps"));
+        Files.writeString(outside.resolve("appmanifest_30.acf"),String.format(sample,"30","4"));
+        Files.createSymbolicLink(drive.resolve("Link"),outside.getParent());
+        Files.writeString(apps.resolve("libraryfolders.vdf"),
+            "\"path\" \"C:\\\\Games\"\n\"path\" \"C:/../outside\"\n\"path\" \"C:/Link\"\n\"path\" \"C:/Games\"\n");
+        if(!SteamLibrary.installed(drive.toFile()).equals(Map.of("10","Test game","20","Test game")))
+            throw new AssertionError("secondary library or path confinement");
+        if(!SteamLibrary.command(drive.toFile(),"game:20").equals("\"C:\\Program Files\\Steam\\Steam.exe\" -applaunch 20"))
+            throw new AssertionError("Steam command");
+        try {SteamLibrary.command(drive.toFile(),"game:20 -bad");throw new AssertionError();}
+        catch(IllegalArgumentException expected){}
+        for(String folder:new String[]{"Steam","Program Files (x86)/Steam"}){
+            Files.delete(SteamLibrary.client(drive.toFile()).toPath());
+            Path exe=Files.createDirectories(drive.resolve(folder)).resolve("steam.exe");
+            Files.writeString(exe,"test");
+            if(!SteamLibrary.client(drive.toFile()).equals(exe.toFile()))throw new AssertionError(folder);
+        }
+        System.out.println("Three client layouts, extra library, traversal, symlink and launch checks passed");
+    } finally {
+        try(var paths=Files.walk(test)){
+            for(Path p:paths.sorted(java.util.Comparator.reverseOrder()).toList())Files.delete(p);
+        }
+    }
+
     System.out.println("6 Steam manifest cases passed");
  }
 }
