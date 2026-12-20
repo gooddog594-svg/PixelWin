@@ -305,6 +305,18 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         super.onCreate(savedInstanceState);
         AppUtils.hideSystemUI(this);
         AppUtils.keepScreenOn(this);
+        if (getIntent().hasExtra("pixelwin")) {
+            SharedPreferences output = getSharedPreferences("output", MODE_PRIVATE);
+            if (output.getBoolean("hz60", false)) {
+                android.view.WindowManager.LayoutParams params = getWindow().getAttributes();
+                params.preferredRefreshRate = 60f;
+                getWindow().setAttributes(params);
+            }
+            if (output.getBoolean("sustained", false)
+                    && getSystemService(android.os.PowerManager.class).isSustainedPerformanceModeSupported()) {
+                getWindow().setSustainedPerformanceMode(true);
+            }
+        }
         setContentView(R.layout.xserver_display_activity);
 
         ControllerManager.getInstance().init(this);

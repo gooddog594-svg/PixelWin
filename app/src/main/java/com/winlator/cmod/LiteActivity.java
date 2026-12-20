@@ -27,6 +27,9 @@ public final class LiteActivity extends AppCompatActivity {
     TextView status;
     Container lite;
     boolean busy;
+    private boolean firstLaunch;
+    private AlertDialog bootDialog;
+    private final Handler bootTimer = new Handler(Looper.getMainLooper());
     int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     TextView row(String s,int size,int color){
         TextView t=new TextView(this);
@@ -47,11 +50,87 @@ public final class LiteActivity extends AppCompatActivity {
     }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
+        firstLaunch = b == null && Intent.ACTION_MAIN.equals(getIntent().getAction());
         ControllerManager.getInstance().init(getApplicationContext());
         if(getSupportActionBar()!=null)getSupportActionBar().hide();
         PreferenceManager.getDefaultSharedPreferences(this).edit().putBoolean("dark_mode",true).apply();
     }
-    @Override protected void onResume(){super.onResume();if(!busy)home();}
+    @Override protected void onResume(){
+        super.onResume();
+        if(!busy) home();
+        if(firstLaunch && lite!=null) startPreferredSession();
+        firstLaunch=false;
+    }
+    @Override protected void onPause(){
+        cancelBoot();
+        super.onPause();
+    }
+    private void cancelBoot(){
+        bootTimer.removeCallbacksAndMessages(null);
+        if(bootDialog!=null) bootDialog.dismiss();
+        bootDialog=null;
+    }
+    private boolean steamInstalled(){
+        return drive("Program Files (x86)/Steam/steam.exe").isFile();
+    }
+    private void startPreferredSession(){
+        int choice=getPreferences(0).getInt("boot",0);
+        if(choice!=1 && choice!=2) return;
+        if(choice==2 && !steamInstalled()){
+            status.setText("Install Steam to use automatic Steam startup.");
+            return;
+        }
+        Runnable boot=()->{
+            cancelBoot();
+            launch(choice==1?"desktop":"steam");
+        };
+        bootDialog=new AlertDialog.Builder(this)
+            .setTitle(choice==1?"Start Windows 10-style desktop":"Start Steam")
+            .setMessage("Starting in 3 seconds…")
+            .setPositiveButton("Start now",(dialog,which)->boot.run())
+            .setNegativeButton("Stay in launcher",(dialog,which)->cancelBoot())
+            .setOnCancelListener(dialog->cancelBoot()).show();
+        bootTimer.postDelayed(boot,3000);
+    }
+    private void launcherOptions(){
+        String[] options=steamInstalled()
+            ?new String[]{"PixelWin launcher","Windows 10-style desktop","Steam"}
+            :new String[]{"PixelWin launcher","Windows 10-style desktop"};
+        int current=getPreferences(0).getInt("boot",0);
+        new AlertDialog.Builder(this).setTitle("When PixelWin opens")
+            .setSingleChoiceItems(options,current>=0 && current<options.length?current:0,(dialog,index)->{
+                getPreferences(0).edit().putInt("boot",index).apply();
+                dialog.dismiss();
+                home();
+            }).setNegativeButton("Cancel",null).show();
+    }
+
+    private void phoneOptions(){
+        PowerManager power=getSystemService(PowerManager.class);
+        SharedPreferences prefs=getSharedPreferences("output",0);
+        boolean supported=power.isSustainedPerformanceModeSupported();
+        String[] labels=supported
+            ?new String[]{"Adaptive thermal scaling","Prefer 60 Hz during play","Sustained performance mode"}
+            :new String[]{"Adaptive thermal scaling","Prefer 60 Hz during play"};
+        boolean[] selected={prefs.getBoolean("adaptive",false),prefs.getBoolean("hz60",false),
+            prefs.getBoolean("sustained",false)};
+        new AlertDialog.Builder(this).setTitle(Build.MODEL+" · Session options")
+            .setMultiChoiceItems(labels,java.util.Arrays.copyOf(selected,labels.length),
+                (dialog,index,checked)->selected[index]=checked)
+            .setPositiveButton("Save",(dialog,which)->{
+                prefs.edit().putBoolean("adaptive",selected[0]).putBoolean("hz60",selected[1])
+                    .putBoolean("sustained",supported && selected[2]).apply();
+                home();
+            }).setNegativeButton("Cancel",null).show();
+    }
+
+    private void batterySettings(){
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS));
+        } catch(ActivityNotFoundException | SecurityException unavailable){
+            status.setText("Open Android Settings → Battery → Battery Saver.");
+        }
+    }
     @Override public void onBackPressed(){if(!busy)finish();}
     boolean ready(){
         ImageFs img=ImageFs.find(this);
@@ -98,7 +177,16 @@ public final class LiteActivity extends AppCompatActivity {
                 getPreferences(0).edit().putBoolean("display013",true).apply();
             }
             row(lite.getScreenSize()+"  →  1920×1080  ·  FEX",14,MINT);
-            boolean installed=drive("Program Files (x86)/Steam/steam.exe").isFile();
+            boolean installed=steamInstalled();
+            int boot=getPreferences(0).getInt("boot",0);
+            action("Boot Windows 10-style desktop",true,()->launch("desktop"));
+            action("On startup   ·   "+(boot==1?"Desktop":boot==2 && installed?"Steam":"Launcher"),false,this::launcherOptions);
+            PowerManager power=getSystemService(PowerManager.class);
+            action("Phone optimisation",false,this::phoneOptions);
+            action("Android Battery Saver   ·   "+(power.isPowerSaveMode()?"On":"Off")+"   ›",false,this::batterySettings);
+            row("Thermal scaling lowers output as the phone heats up. 60 Hz requests a lower display refresh rate. "+
+                (power.isSustainedPerformanceModeSupported()?"Sustained mode may trade peak speed for steadier play. ":"")+
+                "Battery Saver is controlled in Android settings.",14,GRAY);
             action(installed?"Open Steam":"Install Steam from Valve",true,()->{
                 if(installed)launch("steam");
                 else task(()->Transfer.fetch("https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe",
@@ -110,16 +198,13 @@ public final class LiteActivity extends AppCompatActivity {
                     Transfer.copy(in,drive("PixelProbe.exe"),1048576,null,this::progress);
                 }
             },()->launch("probe")));
-            action("Windows 10-style desktop",false,()->launch("desktop"));
+
             action("Import and run an EXE",false,()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),7));
             if(drive("PixelWin.exe").isFile())action("Run last imported EXE",false,()->launch("import"));
             action("Game shortcuts",false,()->manager(R.id.main_menu_shortcuts));
             row("CONFIGURE",13,MINT).setLetterSpacing(.12f);
             SharedPreferences graphics=getSharedPreferences("output",0);
-            boolean adaptive=graphics.getBoolean("adaptive",false), sharp=graphics.getBoolean("sharp",true);
-            action("Thermal display scaling   ·   "+(adaptive?"On":"Off"),false,()->{
-                graphics.edit().putBoolean("adaptive",!adaptive).apply();home();
-            });
+            boolean sharp=graphics.getBoolean("sharp",true);
             action("FSR 1 · Experimental   ·   "+(sharp?"On":"Off"),false,()->{
                 graphics.edit().putBoolean("sharp",!sharp).apply();home();
             });
