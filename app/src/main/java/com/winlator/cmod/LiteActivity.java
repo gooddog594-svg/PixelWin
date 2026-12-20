@@ -285,6 +285,7 @@ public final class LiteActivity extends AppCompatActivity {
                 (power.isSustainedPerformanceModeSupported()?"Sustained mode may trade peak speed for steadier play. ":"")+
                 "Battery Saver is controlled in Android settings.",14,GRAY);
             row(lite.getName()+" · #"+lite.id+"\n"+com.winlator.cmod.core.SteamLibrary.location(drive("")),14,GRAY);
+            action("Search C: for Steam",false,this::searchSteamDrive);
             action("Choose Steam location",false,this::chooseSteamLocation);
             action("Find Steam in other environments",false,this::findSteamEnvironments);
             action(installed?"Open Steam":"Install Steam from Valve",true,()->{
@@ -834,12 +835,44 @@ public final class LiteActivity extends AppCompatActivity {
             +"\n"+com.winlator.cmod.core.SteamLibrary.location(root);
     }
 
+    private void searchSteamDrive(){
+        File root=drive("");
+        SteamLibrary.SearchResult[] found=new SteamLibrary.SearchResult[1];
+        task(()->found[0]=SteamLibrary.searchClients(root),()->{
+            SteamLibrary.SearchResult result=found[0];
+            String summary=(result.partial?"Partial search":"Search complete")+" · "+result.paths.size()+" Steam candidates";
+            status.setText(summary);
+            if(!foreground || isFinishing() || lite==null || !drive("").equals(root))return;
+            AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(summary)
+                .setNegativeButton("Close",null)
+                .setNeutralButton("Enter path",(d,w)->chooseSteamLocation());
+            if(result.paths.isEmpty()){
+                dialog.setMessage("No readable steam.exe found in the folders checked. SteamSetup.exe is the installer. Try another environment or enter a known C: path.");
+            }else{
+                java.util.ArrayList<String> paths=new java.util.ArrayList<>(result.paths.keySet());
+                paths.sort((a,b)->Boolean.compare(result.paths.get(b),result.paths.get(a)));
+                String[] labels=new String[paths.size()];
+                for(int i=0;i<paths.size();i++){
+                    String path=paths.get(i);
+                    labels[i]=path+"\n"+(result.paths.get(path)?"steamui.dll present":"steamui.dll missing or unreadable");
+                }
+                dialog.setItems(labels,(d,index)->chooseSteamLocation(paths.get(index)));
+            }
+            dialog.show();
+        });
+        status.setText("Searching this environment’s C: drive for steam.exe…");
+    }
+
     private void chooseSteamLocation(){
+        chooseSteamLocation(SteamLibrary.savedPath(drive("")));
+    }
+
+    private void chooseSteamLocation(String initialPath){
         File root=drive("");
         EditText field=new EditText(this);
         field.setSingleLine(true);
         field.setHint("C:\\My Games\\Steam");
-        field.setText(SteamLibrary.savedPath(root));
+        field.setText(initialPath);
         AlertDialog dialog=new AlertDialog.Builder(this)
             .setTitle("Steam location · #"+lite.id)
             .setMessage("Enter the folder or full steam.exe path on this environment’s C: drive. Only select a trusted installation. If it moves, PixelWin checks the usual folders.")

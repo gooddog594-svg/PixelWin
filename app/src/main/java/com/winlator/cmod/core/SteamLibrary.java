@@ -76,6 +76,47 @@ public final class SteamLibrary {
         return exe;
     }
 
+    public static final class SearchResult {
+        public final Map<String,Boolean> paths = new TreeMap<>();
+        public boolean partial;
+    }
+
+    // Search shallow folders first. Bound work even on drives with large game libraries.
+    public static SearchResult searchClients(File drive) {
+        SearchResult result = new SearchResult();
+        ArrayDeque<File> queue = new ArrayDeque<>();
+        queue.add(drive);
+        int folders = 1, entries = 0;
+        long start = System.nanoTime();
+        while (!queue.isEmpty()) {
+            File folder = queue.remove();
+            try (java.nio.file.DirectoryStream<java.nio.file.Path> files = Files.newDirectoryStream(folder.toPath())) {
+                for (java.nio.file.Path path : files) {
+                    if (++entries > 50000 || System.nanoTime()-start > 5000000000L || Thread.currentThread().isInterrupted()) {
+                        result.partial = true;
+                        return result;
+                    }
+                    if (Files.isSymbolicLink(path)) continue;
+                    File file = path.toFile();
+                    if (file.isDirectory()) {
+                        if (folders >= 4096) result.partial = true;
+                        else { queue.add(file); folders++; }
+                    } else if ("steam.exe".equalsIgnoreCase(file.getName()) && readable(file)) {
+                        String name = "C:\\" + drive.toPath().relativize(path).toString().replace('/', '\\');
+                        try {
+                            if (file.equals(resolveCustom(drive, name)))
+                                result.paths.put(name, readable(child(folder, "steamui.dll")));
+                        } catch (IOException invalid) { result.partial = true; }
+                        if (result.paths.size() >= 32) { result.partial = true; return result; }
+                    }
+                }
+            } catch (IOException | java.nio.file.DirectoryIteratorException | SecurityException inaccessible) {
+                result.partial = true;
+            }
+        }
+        return result;
+    }
+
     public static void chooseClient(File drive, String input) throws IOException {
         File saved = preference(drive);
         if (input.trim().isEmpty()) {

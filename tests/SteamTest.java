@@ -122,6 +122,18 @@ public class SteamTest {
             catch(java.io.IOException expected){}
         }
         if(!SteamLibrary.client(drive.toFile()).equals(custom.toFile()))throw new AssertionError("lost setting");
+        Files.writeString(custom.resolveSibling("steamUI.dll"),"test");
+        Files.writeString(custom.resolveSibling("SteamSetup.exe"),"installer");
+        Files.createFile(Files.createDirectories(drive.resolve("empty")).resolve("steam.exe"));
+        Files.createSymbolicLink(Files.createDirectories(drive.resolve("shortcut")).resolve("steam.exe"),custom);
+        var found=SteamLibrary.searchClients(drive.toFile());
+        if(!Boolean.TRUE.equals(found.paths.get("C:\\My Games\\Valve\\Steam.exe"))
+            || !Boolean.FALSE.equals(found.paths.get("C:\\Program Files (x86)\\Steam\\steam.exe"))
+            || found.paths.keySet().stream().anyMatch(p->p.contains("LinkedValve")||p.contains("shortcut")||p.contains("empty")||p.contains("SteamSetup")))
+            throw new AssertionError(found.paths);
+        if(!SteamLibrary.client(drive.toFile()).equals(custom.toFile()))throw new AssertionError("search changed client");
+        if(!SteamLibrary.searchClients(test.resolve("absent").toFile()).partial)throw new AssertionError("inaccessible drive");
+        System.out.println("C drive search, UI status, link exclusion and incomplete scan passed");
         Files.delete(custom);
         if(!SteamLibrary.client(drive.toFile()).equals(stub.toFile()))throw new AssertionError("stale path");
         SteamLibrary.chooseClient(drive.toFile(),"");
