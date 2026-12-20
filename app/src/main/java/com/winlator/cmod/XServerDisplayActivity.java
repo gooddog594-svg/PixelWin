@@ -211,6 +211,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private Runnable configChangedCallback = null;
     private boolean isPaused = false;
     private boolean sessionActive;
+    private boolean closingSession;
     private boolean isRelativeMouseMovement;
 
     // Inside the XServerDisplayActivity class
@@ -927,7 +928,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     private void resumeSession() {
-        if (sessionActive) return;
+        if (sessionActive || closingSession) return;
         sessionActive = true;
         stats.start(this);
         refreshGyro();
@@ -991,43 +992,50 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         editor.apply();
     }
 
+    private void releaseAudioCallback() {
+        if (audioManager != null && audioDeviceCallback != null) {
+            audioManager.unregisterAudioDeviceCallback(audioDeviceCallback);
+            audioDeviceCallback = null;
+        }
+    }
+
     @Override
     protected void onDestroy() {
+        releaseAudioCallback();
         if (winHandler != null) winHandler.stop();
         super.onDestroy();
     }
 
+    private void cleanup(String component, Runnable stop) {
+        try {
+            stop.run();
+        } catch (RuntimeException failure) {
+            Log.w("PixelWin", "Could not stop " + component, failure);
+        }
+    }
+
     public void exitApp() {
-
+        if (closingSession) return;
+        closingSession = true;
+        sessionActive = false;
         stopPlaytime();
+        stats.stop();
+        preferences.unregisterOnSharedPreferenceChangeListener(gyroPreference);
+        if (sensorManager != null) sensorManager.unregisterListener(gyroListener);
+        releaseAudioCallback();
         preloaderDialog.show(R.string.closing_app);
-
-
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
-
-
-            Executors.newSingleThreadExecutor().execute(() -> {
-
-            if (audioManager != null && audioDeviceCallback != null) {
-                audioManager.unregisterAudioDeviceCallback(audioDeviceCallback);
-            }
-
-
-
-            if (sensorManager != null) sensorManager.unregisterListener(gyroListener);
-            if (environment != null) environment.stopEnvironmentComponents();
-            if (midiHandler != null) midiHandler.stop();
-            if (winHandler != null) winHandler.stop();
-            if (wineRequestHandler != null) wineRequestHandler.stop();
-            ProcessHelper.terminateAllWineProcesses();
-
-            // Finish the activity on the main UI thread
+        new Thread(() -> {
+            if (winHandler != null) cleanup("controller", winHandler::stop);
+            if (wineRequestHandler != null) cleanup("Wine requests", wineRequestHandler::stop);
+            if (midiHandler != null) cleanup("MIDI", midiHandler::stop);
+            if (environment != null) cleanup("environment", environment::stopEnvironmentComponents);
+            cleanup("Wine", ProcessHelper::terminateAllWineProcesses);
             runOnUiThread(() -> {
-            preloaderDialog.close();
-            AppUtils.restartApplication(getApplicationContext());
-                });
+                if (isDestroyed() || isFinishing()) return;
+                preloaderDialog.close();
+                AppUtils.restartApplication(getApplicationContext());
             });
-        }, 1000);
+        }, "PixelWin-shutdown").start();
     }
 
     @Override

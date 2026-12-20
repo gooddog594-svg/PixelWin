@@ -12,7 +12,6 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.Executors;
 
 public abstract class ProcessHelper {
     public static final boolean PRINT_DEBUG = true; // FIXME change to false
@@ -44,7 +43,10 @@ public abstract class ProcessHelper {
 
     public static void terminateAllWineProcesses() {
         for (String process : listRunningWineProcesses()) {
-            terminateProcess(Integer.parseInt(process));
+            int pid = Integer.parseInt(process);
+            terminateProcess(pid);
+            // A stopped Wine task cannot handle pending SIGTERM until continued.
+            resumeProcess(pid);
         }
     }
 
@@ -116,7 +118,7 @@ public abstract class ProcessHelper {
     }
 
     private static void createDebugThread(final InputStream inputStream) {
-        Executors.newSingleThreadExecutor().execute(() -> {
+        new Thread(() -> {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
@@ -131,7 +133,7 @@ public abstract class ProcessHelper {
             catch (IOException e) {
                 Log.e("ProcessHelper", "Error in debug thread", e);
             }
-        });
+        }, "PixelWin-log-reader").start();
     }
 
     public static void removeAllDebugCallbacks() {

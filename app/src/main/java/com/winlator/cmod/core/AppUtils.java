@@ -71,6 +71,7 @@ public abstract class AppUtils {
     public static void restartApplication(Context context, int selectedMenuItemId) {
         Intent intent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
         Intent mainIntent = Intent.makeRestartActivityTask(intent.getComponent());
+        mainIntent.putExtra("pixelwin_return_to_launcher", true);
         if (selectedMenuItemId > 0) mainIntent.putExtra("selected_menu_item_id", selectedMenuItemId);
         context.startActivity(mainIntent);
         Runtime.getRuntime().exit(0);

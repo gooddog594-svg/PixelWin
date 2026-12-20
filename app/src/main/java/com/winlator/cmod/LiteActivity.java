@@ -52,7 +52,8 @@ public final class LiteActivity extends AppCompatActivity {
     }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
-        firstLaunch = b == null && Intent.ACTION_MAIN.equals(getIntent().getAction());
+        firstLaunch = b == null && Intent.ACTION_MAIN.equals(getIntent().getAction())
+                && !getIntent().getBooleanExtra("pixelwin_return_to_launcher",false);
         ControllerManager.getInstance().init(getApplicationContext());
         if(getSupportActionBar()!=null)getSupportActionBar().hide();
         PreferenceManager.getDefaultSharedPreferences(this).edit().putBoolean("dark_mode",true).apply();
@@ -154,7 +155,7 @@ public final class LiteActivity extends AppCompatActivity {
         desktop.setOrientation(LinearLayout.VERTICAL);
         desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(desktop);
-        row("PIXELWIN    /    0.1.7    DEV",12,MINT).setLetterSpacing(.14f);
+        row("PIXELWIN    /    0.1.8    DEV",12,MINT).setLetterSpacing(.14f);
         row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;
