@@ -15,6 +15,7 @@ import com.winlator.cmod.core.RuntimeStore;
 import com.winlator.cmod.core.RuntimePack;
 import com.winlator.cmod.core.LiteRecovery;
 import com.winlator.cmod.core.Transfer;
+import com.winlator.cmod.core.SteamLibrary;
 import com.winlator.cmod.core.OutputScale;
 
 import com.winlator.cmod.xenvironment.*;
@@ -284,6 +285,7 @@ public final class LiteActivity extends AppCompatActivity {
                 (power.isSustainedPerformanceModeSupported()?"Sustained mode may trade peak speed for steadier play. ":"")+
                 "Battery Saver is controlled in Android settings.",14,GRAY);
             row(lite.getName()+" · #"+lite.id+"\n"+com.winlator.cmod.core.SteamLibrary.location(drive("")),14,GRAY);
+            action("Choose Steam location",false,this::chooseSteamLocation);
             action("Find Steam in other environments",false,this::findSteamEnvironments);
             action(installed?"Open Steam":"Install Steam from Valve",true,()->{
                 if(installed)launch("steam");
@@ -830,6 +832,37 @@ public final class LiteActivity extends AppCompatActivity {
         File root=new File(c.getRootDir(),".wine/drive_c");
         return c.getName()+" · #"+c.id+(lite!=null && c.id==lite.id?" · Current":"")
             +"\n"+com.winlator.cmod.core.SteamLibrary.location(root);
+    }
+
+    private void chooseSteamLocation(){
+        File root=drive("");
+        EditText field=new EditText(this);
+        field.setSingleLine(true);
+        field.setHint("C:\\My Games\\Steam");
+        field.setText(SteamLibrary.savedPath(root));
+        AlertDialog dialog=new AlertDialog.Builder(this)
+            .setTitle("Steam location · #"+lite.id)
+            .setMessage("Enter the folder or full steam.exe path on this environment’s C: drive. Only select a trusted installation. If it moves, PixelWin checks the usual folders.")
+            .setView(field).setNegativeButton("Cancel",null)
+            .setNeutralButton("Use automatic",null).setPositiveButton("Save",null).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String input=field.getText().toString().trim();
+            if(input.isEmpty()){field.setError("Enter a path or choose Use automatic.");return;}
+            saveSteamLocation(root,input,field,dialog);
+        });
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->saveSteamLocation(root,"",field,dialog));
+    }
+
+    private void saveSteamLocation(File root,String input,EditText field,AlertDialog dialog){
+        try{
+            SteamLibrary.chooseClient(root,input);
+        }catch(IOException | SecurityException e){
+            field.setError(e.getMessage());
+            return;
+        }
+        dialog.dismiss();
+        home();
+        status.setText(SteamLibrary.location(root));
     }
 
     private void findSteamEnvironments(){

@@ -111,6 +111,22 @@ public class SteamTest {
         Files.delete(complete.resolve("SteamUI.dll"));
         if(!SteamLibrary.client(drive.toFile()).equals(stub.toFile()) || !SteamLibrary.location(drive.toFile()).contains("Check steamui.dll"))
             throw new AssertionError("Missing UI hint");
+        Path custom=Files.createDirectories(drive.resolve("My Games/Valve")).resolve("Steam.exe");
+        Files.writeString(custom,"test");
+        SteamLibrary.chooseClient(drive.toFile(),"c:\\my games\\Valve");
+        if(!SteamLibrary.client(drive.toFile()).equals(custom.toFile()))throw new AssertionError("custom client");
+        SteamLibrary.chooseClient(drive.toFile(),"C:/My Games/Valve/Steam.exe");
+        Files.createSymbolicLink(drive.resolve("LinkedValve"),custom.getParent());
+        for(String invalid:new String[]{"C:/LinkedValve","C:/../outside","D:/Valve","C:/wrong","C:/My Games/Valve/SteamSetup.exe"}){
+            try{SteamLibrary.chooseClient(drive.toFile(),invalid);throw new AssertionError(invalid);}
+            catch(java.io.IOException expected){}
+        }
+        if(!SteamLibrary.client(drive.toFile()).equals(custom.toFile()))throw new AssertionError("lost setting");
+        Files.delete(custom);
+        if(!SteamLibrary.client(drive.toFile()).equals(stub.toFile()))throw new AssertionError("stale path");
+        SteamLibrary.chooseClient(drive.toFile(),"");
+        if(!SteamLibrary.savedPath(drive.toFile()).isEmpty())throw new AssertionError("reset");
+        System.out.println("Custom locations, invalid paths, stale fallback and reset passed");
         System.out.println("Five client layouts, extra library, traversal, symlink and launch checks passed");
     } finally {
         try(var paths=Files.walk(test)){

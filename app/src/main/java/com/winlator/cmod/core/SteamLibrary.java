@@ -2,6 +2,8 @@ package com.winlator.cmod.core;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.regex.*;
 
 public final class SteamLibrary {
@@ -16,6 +18,8 @@ public final class SteamLibrary {
 
     public static String missingClient(File drive) {
         StringBuilder report = new StringBuilder("Steam could not start. Checked these locations:");
+        String saved = savedPath(drive);
+        if (!saved.isEmpty()) report.append("\nSaved location unavailable: ").append(saved);
         for (String path : CLIENTS) {
             File folder = drive;
             for (String part : path.split("/")) folder = child(folder, part);
@@ -39,7 +43,61 @@ public final class SteamLibrary {
             ? "" : " · Check steamui.dll");
     }
 
+    private static File preference(File drive) {
+        return new File(drive, ".pixelwin-steam-path");
+    }
+
+    public static String savedPath(File drive) {
+        File saved = preference(drive);
+        if (Files.isSymbolicLink(saved.toPath()) || !saved.isFile() || saved.length() > 2048) return "";
+        try {
+            return new String(Files.readAllBytes(saved.toPath()), StandardCharsets.UTF_8);
+        } catch (IOException ignored) { return ""; }
+    }
+
+    private static File resolveCustom(File drive, String input) throws IOException {
+        String path = input.trim().replace('\\', '/');
+        if (!path.regionMatches(true, 0, "C:/", 0, 3) || path.length() > 400)
+            throw new IOException("Enter a folder or steam.exe path on C:.");
+        String[] parts = path.substring(3).split("/");
+        if (parts.length == 0 || parts.length > 32) throw new IOException("Invalid Steam folder.");
+        File dir = drive;
+        for (String part : parts) {
+            if (part.isEmpty() || part.equals(".") || part.equals("..") || !part.equals(part.trim())
+                    || part.matches(".*[\\p{Cntrl}:\"<>|?*].*") || part.contains("\n") || part.contains("\r"))
+                throw new IOException("Invalid character or folder in Steam path.");
+            dir = child(dir, part);
+            if (Files.isSymbolicLink(dir.toPath())) throw new IOException("Choose a folder without links.");
+        }
+        File exe = dir.isDirectory() ? child(dir, "steam.exe") : dir;
+        if (!exe.getName().equalsIgnoreCase("steam.exe") || Files.isSymbolicLink(exe.toPath())
+                || !exe.getCanonicalFile().toPath().startsWith(drive.getCanonicalFile().toPath()) || !readable(exe))
+            throw new IOException("No readable steam.exe at " + input + ". Check the folder and filename.");
+        return exe;
+    }
+
+    public static void chooseClient(File drive, String input) throws IOException {
+        File saved = preference(drive);
+        if (input.trim().isEmpty()) {
+            Files.deleteIfExists(saved.toPath());
+            return;
+        }
+        File exe = resolveCustom(drive, input);
+        String path = "C:\\" + drive.toPath().relativize(exe.toPath()).toString().replace('/', '\\');
+        if (path.length() > 400) throw new IOException("Steam path is too long.");
+        File temp = File.createTempFile(".steam-path-", ".tmp", drive);
+        try {
+            Files.write(temp.toPath(), path.getBytes(StandardCharsets.UTF_8));
+            Files.move(temp.toPath(), saved.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally { temp.delete(); }
+    }
+
     public static File client(File drive) {
+        String saved = savedPath(drive);
+        if (!saved.isEmpty()) {
+            try { return resolveCustom(drive, saved); }
+            catch (IOException ignored) { /* A moved installation can still be found below. */ }
+        }
         File fallback = null;
         for (String path : CLIENTS) {
             File dir = drive;
