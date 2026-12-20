@@ -748,8 +748,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     runOnUiThread(() -> {
                         if (isDestroyed() || isFinishing()) return;
                         preloaderDialog.close();
-                        Toast.makeText(this, "Launch failed. Check the installation and try again.", Toast.LENGTH_LONG).show();
-                        finish();
+                        new android.app.AlertDialog.Builder(this).setTitle("Launch failed")
+                            .setMessage(e.toString()).setPositiveButton("Close", null)
+                            .setOnDismissListener(dialog -> finish()).show();
                     });
                 }
 
@@ -2751,7 +2752,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         } else {
             // Append EXTRA_EXEC_ARGS from overrideEnvVars if it exists
             String launch = getIntent().getStringExtra("pixelwin");
-            if ("setup".equals(launch)) args = "\"C:\\SteamSetup.exe\"";
+            if ("setup".equals(launch)) args = "C:\\SteamSetup.exe";
             else if ("notepad".equals(launch)||"taskmgr".equals(launch)||"winecfg".equals(launch))
                 args = "\""+launch+".exe\"";
             else if ("probe".equals(launch)) args = "\"C:\\PixelProbe.exe\"";
@@ -2767,6 +2768,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 args += "\"wfm.exe\"";
             }
         }
+        // Pass the resolved executable straight to Wine or its virtual desktop.
+        if (shortcut == null && com.winlator.cmod.core.SteamLibrary.steamSession(
+                getIntent().getStringExtra("pixelwin"))) return args;
         // Construct the final command
         String command = "winhandler.exe " + args;
 

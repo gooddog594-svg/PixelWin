@@ -52,6 +52,12 @@ public class SteamTest {
         Path drive=Files.createDirectories(test.resolve("drive_c"));
         Path steam=Files.createDirectories(drive.resolve("Program Files/Steam"));
         if(SteamLibrary.startupHold(drive.toFile(),false)==null)throw new AssertionError("absent client");
+        Files.createFile(steam.resolve("Steam.exe"));
+        String absent=SteamLibrary.fileReport(drive.toFile());
+        if(!absent.contains("C:\\Program Files\\Steam\\steam.exe — empty") || !absent.contains("C:\\Steam\\steam.exe — missing"))
+            throw new AssertionError(absent);
+        String hint=SteamLibrary.diagnosticHint("err:module:import_dll Library ABC.dll (which is needed by /private/example) not found");
+        if(!hint.contains("ABC.dll") || hint.contains("private"))throw new AssertionError(hint);
         Files.writeString(steam.resolve("Steam.exe"),"test");
         if(SteamLibrary.startupHold(drive.toFile(),false)==null)throw new AssertionError("absent UI");
         Path apps=Files.createDirectories(steam.resolve("SteamApps"));
@@ -70,7 +76,7 @@ public class SteamTest {
             throw new AssertionError("shortcut lookup");
         Files.delete(extra.resolve("appmanifest_20.acf"));
         if(SteamLibrary.hasGame(drive.toFile(),"20"))throw new AssertionError("removed game");
-        if(!SteamLibrary.command(drive.toFile(),"game:20").equals("/dir \"C:\\Program Files\\Steam\" \"Steam.exe\" -applaunch 20"))
+        if(!SteamLibrary.command(drive.toFile(),"game:20").equals("C:\\Program\\ Files\\Steam\\Steam.exe -applaunch 20"))
             throw new AssertionError("Steam command");
         try {SteamLibrary.command(drive.toFile(),"game:20 -bad");throw new AssertionError();}
         catch(IllegalArgumentException expected){}
@@ -89,13 +95,13 @@ public class SteamTest {
         if(!SteamLibrary.clientStatus(drive.toFile()).contains("present"))throw new AssertionError("present UI");
         if(!SteamLibrary.steamSession("steam") || !SteamLibrary.steamSession("setup") || !SteamLibrary.steamSession("game:20")
             || SteamLibrary.steamSession("desktop") || SteamLibrary.steamSession("game:20 -bad"))throw new AssertionError("service selection");
-        for(String folder:new String[]{"Steam","Program Files (x86)/Steam"}){
+        for(String folder:new String[]{"Steam","Program Files (x86)/Steam","Games/Steam","SteamLibrary/Steam"}){
             Files.delete(SteamLibrary.client(drive.toFile()).toPath());
             Path exe=Files.createDirectories(drive.resolve(folder)).resolve("steam.exe");
             Files.writeString(exe,"test");
             if(!SteamLibrary.client(drive.toFile()).equals(exe.toFile()))throw new AssertionError(folder);
         }
-        System.out.println("Three client layouts, extra library, traversal, symlink and launch checks passed");
+        System.out.println("Five client layouts, extra library, traversal, symlink and launch checks passed");
     } finally {
         try(var paths=Files.walk(test)){
             for(Path p:paths.sorted(java.util.Comparator.reverseOrder()).toList())Files.delete(p);

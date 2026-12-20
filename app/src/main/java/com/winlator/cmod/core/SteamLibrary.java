@@ -5,7 +5,7 @@ import java.util.*;
 import java.util.regex.*;
 
 public final class SteamLibrary {
-    private static final String[] CLIENTS = {"Program Files (x86)/Steam", "Program Files/Steam", "Steam"};
+    private static final String[] CLIENTS = {"Program Files (x86)/Steam", "Program Files/Steam", "Steam", "Games/Steam", "SteamLibrary/Steam"};
 
     private static File child(File parent, String name) {
         File exact = new File(parent, name);
@@ -14,12 +14,25 @@ public final class SteamLibrary {
         return matches != null && matches.length == 1 ? matches[0] : exact;
     }
 
+    public static String missingClient(File drive) {
+        StringBuilder report = new StringBuilder("Steam could not start. Checked these locations:");
+        for (String path : CLIENTS) {
+            File folder = drive;
+            for (String part : path.split("/")) folder = child(folder, part);
+            File file = child(folder, "steam.exe");
+            report.append("\nC:\\").append(path.replace('/', '\\')).append("\\steam.exe — ")
+                .append(!file.exists() ? "missing" : !file.isFile() ? "not a file" :
+                    file.length() == 0 ? "empty" : !file.canRead() ? "unreadable" : "present");
+        }
+        return report.append("\n\nSteamSetup.exe is the installer. Finish setup in one of these folders on the Lite C: drive.").toString();
+    }
+
     public static File client(File drive) {
         for (String path : CLIENTS) {
             File dir = drive;
             for (String part : path.split("/")) dir = child(dir, part);
             File exe = child(dir, "steam.exe");
-            if (exe.isFile() && exe.length() > 0) return exe;
+            if (exe.isFile() && exe.length() > 0 && exe.canRead()) return exe;
         }
         return null;
     }
@@ -29,7 +42,9 @@ public final class SteamLibrary {
             || (target != null && target.startsWith("game:") && valid(target.substring(5)));
     }
 
-    // Only return fixed messages. The underlying Wine output can contain private paths.
+    // Show only the module basename, never private paths from the Wine log.
+    private static final Pattern MISSING_DLL = Pattern.compile(
+        "(?i)import_dll\\s+library\\s+([a-z0-9_.+-]{1,120}\\.dll)\\s+[^\\r\\n]*not found");
     public static String diagnosticHint(String log) {
         if (log == null || log.trim().isEmpty()) return "No output captured. Run a diagnostic launch first.";
         String lower = log.toLowerCase(Locale.ROOT);
@@ -37,6 +52,8 @@ public final class SteamLibrary {
             return "Storage may be full. Free space on the phone and retry the update.";
         if (lower.contains("failed to load steamui.dll") || lower.contains("could not load steamui.dll"))
             return "Steam reported a UI loading error. Check the DLL status in Steam troubleshooting. A present file can still have missing dependencies.";
+        Matcher missing = MISSING_DLL.matcher(log);
+        if (missing.find()) return "Wine could not find " + missing.group(1) + ". Check the Wine log for the program that needs it.";
         if (lower.contains("err:module:import_dll") || lower.contains("status c0000135"))
             return "Wine reported a library loading error. Check the module lines in the log for the affected program.";
         if (lower.contains("err:vulkan:") || lower.contains("vk_error_initialization_failed"))
@@ -46,14 +63,14 @@ public final class SteamLibrary {
 
     public static String startupHold(File drive, boolean pendingSetup) {
         if (pendingSetup) return "Steam setup is waiting. Resume or dismiss it before automatic startup.";
-        if (client(drive) == null) return "Install Steam to use automatic Steam startup.";
+        if (client(drive) == null) return missingClient(drive);
         if (!hasUI(drive)) return "Automatic startup paused. Open Steam manually to finish updating or check Steam troubleshooting.";
         return null;
     }
 
     public static String fileReport(File drive) {
         File exe = client(drive);
-        if (exe == null) return "Steam executable missing.";
+        if (exe == null) return missingClient(drive);
         File folder = exe.getParentFile();
         StringBuilder report = new StringBuilder("C:\\")
             .append(drive.toPath().relativize(folder.toPath()).toString().replace('/', '\\'));
@@ -86,9 +103,10 @@ public final class SteamLibrary {
 
     public static String command(File drive, String target) {
         File exe = client(drive);
-        if (exe == null) throw new IllegalStateException("Steam is no longer installed");
+        if (exe == null) throw new IllegalStateException(missingClient(drive));
         String relative = drive.toPath().relativize(exe.toPath()).toString().replace('/', '\\');
-        String command = "/dir \"C:\\" + relative.substring(0, relative.lastIndexOf('\\')) + "\" \"" + exe.getName() + "\"";
+        // ProcessHelper consumes backslash-space and preserves literal quotes.
+        String command = ("C:\\" + relative).replace(" ", "\\ ");
         if ("steam".equals(target)) return command;
         if (target != null && target.startsWith("game:") && valid(target.substring(5)))
             return command + " -applaunch " + target.substring(5);

@@ -290,8 +290,8 @@ public final class LiteActivity extends AppCompatActivity {
                         status.setText("File picker unavailable. Use the Steam download instead.");
                     }
                 }).show());
-            if(installed){
-                action("Installed Steam games",false,this::games);
+            if(installed) action("Installed Steam games",false,this::games);
+            {
                 action("Steam troubleshooting",false,()->{
                     File rootC=drive("");
                     String[] report=new String[1];
@@ -336,7 +336,7 @@ public final class LiteActivity extends AppCompatActivity {
                                 .setPositiveButton("Close",null).show();
                         });
                     });
-                action("Run Steam setup again",false,()->new AlertDialog.Builder(this)
+                if(installed) action("Run Steam setup again",false,()->new AlertDialog.Builder(this)
                     .setTitle("Run Valve’s installer again?")
                     .setMessage("Use this if Steam setup was interrupted. Choose your existing Steam folder in the installer. Back up local saves first.")
                     .setNegativeButton("Cancel",null)
@@ -639,15 +639,19 @@ public final class LiteActivity extends AppCompatActivity {
     File drive(String path){return new File(lite.getRootDir(),".wine/drive_c/"+path);}
     void launch(String target){ launch(target,false); }
     void launch(String target,boolean diagnostics){
+        if("setup".equals(target) && (!drive("SteamSetup.exe").canRead() || drive("SteamSetup.exe").length()!=STEAM_BYTES)){
+            error("Missing or incomplete C:\\SteamSetup.exe. Run Steam setup again.");
+            return;
+        }
         if(("steam".equals(target)||target.startsWith("game:")) && !steamInstalled()){
-            error("Steam was moved or removed. Check its installation.");
+            error(com.winlator.cmod.core.SteamLibrary.missingClient(drive("")));
             return;
         }
         if(!foreground || isFinishing() || isDestroyed())return;
         if(!diagnostics && ("steam".equals(target)||target.startsWith("game:"))
                 && !com.winlator.cmod.core.SteamLibrary.hasUI(drive(""))){
             new AlertDialog.Builder(this).setTitle("Steam setup may be incomplete")
-                .setMessage("steamui.dll is missing or empty. Try starting Steam to finish updating, or rerun setup in the existing folder. Back up local saves first.")
+                .setMessage(com.winlator.cmod.core.SteamLibrary.fileReport(drive(""))+"\n\nsteamui.dll is missing or empty. Try starting Steam to finish updating, or rerun setup in the existing folder. Back up local saves first.")
                 .setPositiveButton("Try anyway",(d,w)->startSession(target,false))
                 .setNeutralButton("Run setup",(d,w)->installSteam())
                 .setNegativeButton("Cancel",null).show();
