@@ -13,6 +13,7 @@ import com.winlator.cmod.container.*;
 import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.core.RuntimeStore;
 import com.winlator.cmod.core.RuntimePack;
+import com.winlator.cmod.core.LiteRecovery;
 import com.winlator.cmod.core.Transfer;
 import com.winlator.cmod.core.OutputScale;
 import com.winlator.cmod.inputcontrols.ControllerManager;
@@ -178,16 +179,18 @@ public final class LiteActivity extends AppCompatActivity {
         desktop.setOrientation(LinearLayout.VERTICAL);
         desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(desktop);
-        row("PIXELWIN    /    0.1.12    DEV",12,MINT).setLetterSpacing(.14f);
+        row("PIXELWIN    /    0.1.13    DEV",12,MINT).setLetterSpacing(.14f);
         row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;
+        int savedId=getPreferences(0).getInt("lite",-1);
         if(ready())for(Container c:new ContainerManager(this).getContainers())
-            if(c.id==getPreferences(0).getInt("lite",-1)){lite=c;break;}
+            if(c.id==savedId && LiteRecovery.usable(c.getRootDir())){lite=c;break;}
         if(lite==null){
             row("Run Windows apps locally with Proton 9 ARM64EC, FEX and system Vulkan. No ISO required.",18,Color.WHITE);
             row("Setup reads runtime files from the Winlator Cmod 13.1.1 release on GitHub. Allow 700 MB of data and 5 GB of free space. Keep this screen open.",15,GRAY);
-            action("Set up PixelWin Lite",true,this::setup);
+            if(savedId>0)row("Repair checks the runtime and reconnects your saved environment when available.",15,MINT);
+            action(savedId>0?"Repair PixelWin Lite":"Set up PixelWin Lite",true,this::setup);
             row("Experimental build. Steam and games are untested. Only run software you trust. Windows programs share this app’s files.",14,GRAY);
         }else{
             if(!getPreferences(0).getBoolean("win10-"+lite.id,false)){
@@ -539,7 +542,17 @@ public final class LiteActivity extends AppCompatActivity {
             File pack=RuntimeStore.file(this);
             if(!RuntimePack.verify(pack,RuntimeStore.SHA)){
                 RuntimeStore.closeArchive();
-                if(pack.getParentFile().getUsableSpace()<5000000000L-Math.min(RuntimePack.FULL,new File(pack.getPath()+".partial").length()))throw new IOException("Free up 5 GB and retry.");
+                ImageFs image=ImageFs.find(this);
+                boolean archiveOnly=false;
+                int savedId=getPreferences(0).getInt("lite",-1);
+                if(image.isValid() && image.getVersion()>=ImageFsInstaller.LATEST_VERSION && intact(image)){
+                    for(Container c:new ContainerManager(this).getContainers()){
+                        if(c.id==savedId && LiteRecovery.usable(c.getRootDir())){archiveOnly=true;break;}
+                    }
+                }
+                long needed=LiteRecovery.requiredSpace(archiveOnly,RuntimePack.FULL,new File(pack.getPath()+".partial").length());
+                long missing=needed-pack.getParentFile().getUsableSpace();
+                if(missing>0)throw new IOException("Free another "+((missing+999999)/1000000)+" MB and retry.");
                 Transfer.resume(new java.net.URL(RuntimeStore.URL),pack,RuntimePack.FULL,RuntimeStore.SHA,this::runtimeProgress);
             }
         },()->{
@@ -553,6 +566,39 @@ public final class LiteActivity extends AppCompatActivity {
     void create(){
         if(isDestroyed())return;
         if(!ready()){error("Incomplete runtime. Check storage and retry.");return;}
+        int savedId=getPreferences(0).getInt("lite",-1);
+        java.util.ArrayList<Container> choices=new java.util.ArrayList<>();
+        for(Container c:new ContainerManager(this).getContainers()){
+            if(c.id==savedId && LiteRecovery.usable(c.getRootDir())){
+                home();
+                status.setText("Reconnected to "+c.getName());
+                return;
+            }
+            if(LiteRecovery.candidate(c.getRootDir(),c.getWineVersion()))choices.add(c);
+        }
+        if(savedId<1 && choices.isEmpty()){createFresh();return;}
+        home();
+        String[] labels=new String[choices.size()];
+        for(int i=0;i<labels.length;i++){
+            Container c=choices.get(i);
+            labels[i]=c.getName()+" · #"+c.id;
+        }
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this)
+            .setTitle("Recover PixelWin Lite")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Create new",(unused,which)->createFresh());
+        if(choices.isEmpty())dialog.setMessage("Your saved environment could not be opened. Creating a new one leaves the old files in place.");
+        else dialog.setItems(labels,(unused,index)->{
+            Container c=choices.get(index);
+            getPreferences(0).edit().putInt("lite",c.id).putBoolean("win10-"+c.id,true)
+                .putBoolean("display013",true).apply();
+            home();
+            status.setText("Reconnected to "+c.getName());
+        });
+        dialog.show();
+    }
+    void createFresh(){
+        busy=true;
         status.setText("Creating your Windows environment…");
         try{
             ContentsManager cm=new ContentsManager(this);cm.syncContents();

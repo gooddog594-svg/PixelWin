@@ -29,6 +29,8 @@ jobs:
           java -cp /tmp/pw-tests ScaleTest
           javac -d /tmp/pw-tests tests/WineProcessesTest.java app/src/main/java/com/winlator/cmod/core/WineProcesses.java
           (ulimit -n 64 && java -cp /tmp/pw-tests com.winlator.cmod.core.WineProcessesTest)
+          javac -d /tmp/pw-tests tests/LiteRecoveryTest.java app/src/main/java/com/winlator/cmod/core/LiteRecovery.java
+          java -cp /tmp/pw-tests LiteRecoveryTest
           bash probe/build.sh
           git diff --exit-code -- app/src/main/assets/PixelProbe.exe
       - run: ./gradlew --no-configuration-cache --build-cache assembleDebug
