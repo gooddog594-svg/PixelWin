@@ -773,10 +773,26 @@ public class WinHandler {
 
     // ========================== Rumble ======================================
 
+    private final Object pollingLock = new Object();
+    private boolean pollingPaused;
+
+    public void pausePolling(boolean paused) {
+        synchronized (pollingLock) {
+            pollingPaused = paused;
+            if (!paused) pollingLock.notifyAll();
+        }
+    }
+
     private void startRumblePoller() {
         rumblePollerThread = new Thread(() -> {
             long lastTick = 0;
             while (running) {
+                synchronized (pollingLock) {
+                    try {
+                        while (running && pollingPaused) pollingLock.wait();
+                    } catch (InterruptedException stopped) { return; }
+                }
+                if (!running) return;
                 // Rumble
                 pollSlotRumble(0, gamepadBuffer, currentController);
                 for (int i = 0; i < extraGamepadBuffers.length; i++) {

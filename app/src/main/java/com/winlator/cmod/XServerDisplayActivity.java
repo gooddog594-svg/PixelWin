@@ -210,6 +210,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     PreloaderDialog preloaderDialog = null;
     private Runnable configChangedCallback = null;
     private boolean isPaused = false;
+    private boolean sessionActive;
     private boolean isRelativeMouseMovement;
 
     // Inside the XServerDisplayActivity class
@@ -276,7 +277,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     private void refreshGyro() {
         if (gyroSensor == null) return;
-        if (preferences.getBoolean("gyro_enabled", false)) {
+        if (sessionActive && preferences.getBoolean("gyro_enabled", false)) {
             sensorManager.registerListener(gyroListener, gyroSensor, SensorManager.SENSOR_DELAY_GAME);
         } else {
             sensorManager.unregisterListener(gyroListener);
@@ -920,45 +921,45 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     @Override
     public void onResume() {
         super.onResume();
-        stats.start(this);
         preferences.registerOnSharedPreferenceChangeListener(gyroPreference);
-        refreshGyro();
+        if (environment != null) xServerView.onResume();
+        if (!isPaused) resumeSession();
+    }
 
+    private void resumeSession() {
+        if (sessionActive) return;
+        sessionActive = true;
+        stats.start(this);
+        refreshGyro();
         if (environment != null) {
-            xServerView.onResume();
             environment.onResume();
-            // Proactive audio stream check
-            ALSAServerComponent alsaComponent = environment.getComponent(ALSAServerComponent.class);
-            if (alsaComponent != null) {
-                Log.d("XServerDisplayActivity", "onResume: Proactively checking audio stream health.");
-                alsaComponent.notifyAudioDeviceChanged();
-            }
+            ALSAServerComponent alsa = environment.getComponent(ALSAServerComponent.class);
+            if (alsa != null) alsa.notifyAudioDeviceChanged();
         }
         startTime = android.os.SystemClock.elapsedRealtime();
         handler.postDelayed(savePlaytimeRunnable, SAVE_INTERVAL_MS);
         ProcessHelper.resumeAllWineProcesses();
+        if (winHandler != null) winHandler.pausePolling(false);
+    }
+
+    private void pauseSession() {
+        if (!sessionActive) return;
+        sessionActive = false;
+        if (winHandler != null) winHandler.pausePolling(true);
+        stats.stop();
+        sensorManager.unregisterListener(gyroListener);
+        stopPlaytime();
+        if (environment != null) environment.onPause();
+        ProcessHelper.pauseAllWineProcesses();
     }
 
     @Override
     public void onPause() {
         super.onPause();
-        stats.stop();
         preferences.unregisterOnSharedPreferenceChangeListener(gyroPreference);
-        sensorManager.unregisterListener(gyroListener);
-
-        // Check if we are entering Picture-in-Picture mode
-        if (!isInPictureInPictureMode()) {
-            // Only pause environment and xServerView if not in PiP mode
-            if (environment != null) {
-                environment.onPause();
-                xServerView.onPause();
-            }
-        }
-
-        stopPlaytime();
-        ProcessHelper.pauseAllWineProcesses();
+        pauseSession();
+        if (!isInPictureInPictureMode() && environment != null) xServerView.onPause();
     }
-
 
     private void savePlaytimeData() {
         if (startTime == 0 || playtimePrefs == null) return;
@@ -1386,10 +1387,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
             case R.id.main_menu_pause:
                 if (isPaused) {
-                    ProcessHelper.resumeAllWineProcesses();
+                    resumeSession();
                     item.setIcon(R.drawable.icon_pause);
                 } else {
-                    ProcessHelper.pauseAllWineProcesses();
+                    pauseSession();
                     item.setIcon(R.drawable.icon_play);
                 }
                 isPaused = !isPaused;
