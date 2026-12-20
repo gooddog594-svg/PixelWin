@@ -1,0 +1,41 @@
+name: Publish PixelWin 0.1.18 preview
+on:
+  push:
+    branches: [publish-0.1.18-preview]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_REPO: gooddog594-svg/PixelWin
+      SOURCE: 3e26021746705dea32f7cb6baaa971abaa06caba
+      RUN_ID: "50684455616"
+    steps:
+      - name: Require the tested source and successful Android checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh run view "$RUN_ID" --json headSha --jq .headSha)" = "$SOURCE"
+          gh run watch "$RUN_ID" --exit-status --interval 15
+          test "$(gh run view "$RUN_ID" --json jobs --jq '[.jobs[] | select((.name=="build" or .name=="launcher") and .conclusion=="success")] | length')" = 2
+      - uses: actions/download-artifact@v4
+        with:
+          name: PixelWin-arm64
+          github-token: ${{ github.token }}
+          run-id: 50684455616
+      - name: Verify package and publish preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c PixelWin-arm64.apk.sha256
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs PixelWin-arm64.apk
+          gh release create v0.1.18-preview PixelWin-arm64.apk PixelWin-arm64.apk.sha256 \
+            --target "$SOURCE" --prerelease --title "PixelWin 0.1.18 preview · Steam recovery and graphics presets" \
+            --notes "Experimental ARM64 build for Android 14+. Adds verified local Steam setup, resume after switching apps, Wine log hints, graphics presets, game profile reset and controller and audio reconnect changes.
+
+          This CI build uses a development signature that may differ from previous previews. Back up Cmod data before testing. If Android rejects an update, do not uninstall the existing app without a verified backup.
+
+          The launcher and setup dialog passed an Android 17 emulator check without guest libraries. Steam sign-in and game performance on Pixel 8a remain unverified."
