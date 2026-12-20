@@ -122,9 +122,10 @@ public final class LiteActivity extends AppCompatActivity {
     private void startPreferredSession(){
         int choice=getPreferences(0).getInt("boot",0);
         if(choice!=1 && choice!=2) return;
-        if(choice==2 && !steamInstalled()){
-            status.setText("Install Steam to use automatic Steam startup.");
-            return;
+        if(choice==2){
+            String hold=com.winlator.cmod.core.SteamLibrary.startupHold(drive(""),
+                getPreferences(0).getBoolean("pendingSetup:"+lite.id,false));
+            if(hold!=null){status.setText(hold);return;}
         }
         Runnable boot=()->{
             cancelBoot();
@@ -269,8 +270,14 @@ public final class LiteActivity extends AppCompatActivity {
                 if(installed)launch("steam");
                 else installSteam();
             });
-            if(getPreferences(0).getBoolean("pendingSetup:"+lite.id,false))
+            if(getPreferences(0).getBoolean("pendingSetup:"+lite.id,false)){
                 action("Resume Steam setup",true,this::installSteam);
+                action("Dismiss setup reminder",false,()->{
+                    getPreferences(0).edit().remove("pendingSetup:"+lite.id).apply();
+                    home();
+                    status.setText("Reminder dismissed. Your installer and games are unchanged.");
+                });
+            }
             action("Use a saved SteamSetup.exe",false,()->new AlertDialog.Builder(this)
                 .setTitle("Choose Valve’s installer")
                 .setMessage("Only the supported Valve installer will pass verification. Steam still needs internet to update. For repairs, back up saves and choose the existing Steam folder.")
@@ -285,12 +292,21 @@ public final class LiteActivity extends AppCompatActivity {
                 }).show());
             if(installed){
                 action("Installed Steam games",false,this::games);
-                action("Steam troubleshooting",false,()->new AlertDialog.Builder(this)
+                action("Steam troubleshooting",false,()->{
+                    File rootC=drive("");
+                    String[] report=new String[1];
+                    task(()->report[0]=com.winlator.cmod.core.SteamLibrary.fileReport(rootC)
+                        +"\nFree storage  ·  "+rootC.getUsableSpace()/1000000+" MB\n\n"
+                        +com.winlator.cmod.core.SteamLibrary.clientStatus(rootC),()->{
+                        status.setText("Steam file check complete");
+                        if(!foreground || isFinishing())return;
+                        new AlertDialog.Builder(this)
                     .setTitle("Steam startup diagnostics")
-                    .setMessage(com.winlator.cmod.core.SteamLibrary.clientStatus(drive(""))+
-                        "\n\nTry the diagnostic launch. If Steam shows an error, open the in-session Logs menu and inspect Wine errors. Logs may contain private paths or account details; review before sharing.")
+                    .setMessage(report[0]+"\n\nFile sizes alone cannot confirm Steam works. Some versions omit optional files. Review logs for private details before sharing.")
                     .setNegativeButton("Close",null)
-                    .setPositiveButton("Diagnostic launch",(d,w)->launch("steam",true)).show());
+                    .setPositiveButton("Diagnostic launch",(d,w)->launch("steam",true)).show();
+                    });
+                });
                 if(new File(getFilesDir(),"last-wine-debug.txt").isFile())
                     action("View last Wine debug log",false,()->{
                         String[] tail=new String[2];

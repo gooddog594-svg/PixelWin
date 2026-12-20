@@ -40,7 +40,9 @@ public class SteamTest {
     try {
         Path drive=Files.createDirectories(test.resolve("drive_c"));
         Path steam=Files.createDirectories(drive.resolve("Program Files/Steam"));
+        if(SteamLibrary.startupHold(drive.toFile(),false)==null)throw new AssertionError("absent client");
         Files.writeString(steam.resolve("Steam.exe"),"test");
+        if(SteamLibrary.startupHold(drive.toFile(),false)==null)throw new AssertionError("absent UI");
         Path apps=Files.createDirectories(steam.resolve("SteamApps"));
         Files.writeString(apps.resolve("appmanifest_10.acf"),String.format(sample,"10","4"));
         Path extra=Files.createDirectories(drive.resolve("Games/steamapps"));
@@ -65,7 +67,13 @@ public class SteamTest {
         if(SteamLibrary.hasUI(drive.toFile()))throw new AssertionError("missing UI");
         Files.createFile(steam.resolve("SteamUI.dll"));
         if(SteamLibrary.hasUI(drive.toFile()))throw new AssertionError("empty UI");
+        if(!SteamLibrary.fileReport(drive.toFile()).contains("steamui.dll  ·  empty"))throw new AssertionError("empty UI report");
         Files.writeString(steam.resolve("SteamUI.dll"),"test");
+        if(SteamLibrary.startupHold(drive.toFile(),false)!=null || SteamLibrary.startupHold(drive.toFile(),true)==null)
+            throw new AssertionError("setup reminder");
+        String report=SteamLibrary.fileReport(drive.toFile());
+        if(!report.contains("steamui.dll  ·  4 bytes") || !report.contains("steamclient.dll  ·  missing")
+            || report.contains(drive.toString()))throw new AssertionError(report);
         if(!SteamLibrary.hasUI(drive.toFile()))throw new AssertionError("mixed case UI");
         if(!SteamLibrary.clientStatus(drive.toFile()).contains("present"))throw new AssertionError("present UI");
         if(!SteamLibrary.steamSession("steam") || !SteamLibrary.steamSession("setup") || !SteamLibrary.steamSession("game:20")

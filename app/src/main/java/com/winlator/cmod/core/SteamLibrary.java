@@ -44,6 +44,29 @@ public final class SteamLibrary {
         return "No recognised error in the last 64 KiB. Check whether the Steam window actually opened.";
     }
 
+    public static String startupHold(File drive, boolean pendingSetup) {
+        if (pendingSetup) return "Steam setup is waiting. Resume or dismiss it before automatic startup.";
+        if (client(drive) == null) return "Install Steam to use automatic Steam startup.";
+        if (!hasUI(drive)) return "Automatic startup paused. Open Steam manually to finish updating or check Steam troubleshooting.";
+        return null;
+    }
+
+    public static String fileReport(File drive) {
+        File exe = client(drive);
+        if (exe == null) return "Steam executable missing.";
+        File folder = exe.getParentFile();
+        StringBuilder report = new StringBuilder("C:\\")
+            .append(drive.toPath().relativize(folder.toPath()).toString().replace('/', '\\'));
+        for (String name : new String[]{"steam.exe", "steamui.dll", "steamclient.dll", "steamclient64.dll"}) {
+            File f = child(folder, name);
+            report.append("\n").append(name).append("  ·  ");
+            if (!f.isFile()) report.append("missing");
+            else if (f.length() == 0) report.append("empty");
+            else report.append(f.length()).append(" bytes");
+        }
+        return report.toString();
+    }
+
     public static boolean hasUI(File drive) {
         File exe = client(drive);
         if (exe == null) return false;
