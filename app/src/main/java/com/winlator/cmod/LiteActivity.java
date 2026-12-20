@@ -154,7 +154,7 @@ public final class LiteActivity extends AppCompatActivity {
         desktop.setOrientation(LinearLayout.VERTICAL);
         desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(desktop);
-        row("PIXELWIN    /    0.1.5    PREVIEW",12,MINT).setLetterSpacing(.14f);
+        row("PIXELWIN    /    0.1.6    PREVIEW",12,MINT).setLetterSpacing(.14f);
         row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;

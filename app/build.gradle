@@ -20,8 +20,8 @@ android {
 
         targetSdkVersion 28
 
-        versionCode 26
-        versionName "0.1.5-dev"
+        versionCode 27
+        versionName "0.1.6-preview"
 
         // External native build from Winlator
 

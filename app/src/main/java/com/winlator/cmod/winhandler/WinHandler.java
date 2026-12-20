@@ -38,7 +38,7 @@ import java.nio.channels.FileChannel;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.Executors;
+
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -58,7 +58,7 @@ public class WinHandler {
     public static final byte FLAG_INPUT_TYPE_XINPUT = 0x04;
     public static final byte DEFAULT_INPUT_TYPE = FLAG_INPUT_TYPE_XINPUT;
 
-    private DatagramSocket socket;
+    private volatile DatagramSocket socket;
     private InetAddress localhost;
     private final ByteBuffer sendData = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN);
     private final ByteBuffer receiveData = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN);
@@ -68,8 +68,10 @@ public class WinHandler {
     private final ArrayDeque<Runnable> actions = new ArrayDeque<>();
     private final List<Integer> gamepadClients = new CopyOnWriteArrayList<>();
 
-    private boolean initReceived = false;
-    private boolean running = false;
+    private volatile boolean initReceived = false;
+    private volatile boolean running = false;
+    private boolean stopped;
+    private final android.os.Handler delayed = new android.os.Handler(android.os.Looper.getMainLooper());
     private byte inputType = DEFAULT_INPUT_TYPE;
 
     // --- Context / managers --------------------------------------------------
@@ -158,7 +160,8 @@ public class WinHandler {
 
     // ========================== Public control ===============================
 
-    public void start() {
+    public synchronized void start() {
+        if (stopped || running) return;
         // Create/Map shared memory files (P1 + P2..P4)
         try {
             localhost = InetAddress.getLocalHost();
@@ -192,14 +195,17 @@ public class WinHandler {
         running = true;
         startSendThread();
 
-        Executors.newSingleThreadExecutor().execute(() -> {
-            try {
-                socket = new DatagramSocket(null);
-                socket.setReuseAddress(true);
-                socket.bind(new InetSocketAddress((InetAddress) null, SERVER_PORT));
+        new Thread(() -> {
+            try (DatagramSocket receiver = new DatagramSocket(null)) {
+                receiver.setReuseAddress(true);
+                receiver.bind(new InetSocketAddress((InetAddress) null, SERVER_PORT));
+                synchronized (this) {
+                    if (!running) return;
+                    socket = receiver;
+                }
 
                 while (running) {
-                    socket.receive(receivePacket);
+                    receiver.receive(receivePacket);
                     synchronized (actions) {
                         receiveData.rewind();
                         byte requestCode = receiveData.get();
@@ -213,20 +219,24 @@ public class WinHandler {
                     Log.e(TAG, "Socket error", e);
                 }
             }
-        });
+        }, "PixelWin-receive").start();
 
         startRumblePoller();
     }
 
     public void stop() {
-        running = false;
-
-        if (socket != null) {
-            socket.close();
+        synchronized (this) {
+            if (stopped) return;
+            stopped = true;
+            running = false;
+            delayed.removeCallbacksAndMessages(null);
+            if (rumblePollerThread != null) rumblePollerThread.interrupt();
+            if (socket != null) socket.close();
             socket = null;
         }
         synchronized (actions) {
-            actions.notify();
+            actions.clear();
+            actions.notifyAll();
         }
     }
 
@@ -520,6 +530,7 @@ public class WinHandler {
         switch (requestCode) {
             case RequestCodes.INIT: {
                 initReceived = true;
+                actions.notifyAll();
 
                 preferences = PreferenceManager.getDefaultSharedPreferences(activity.getBaseContext());
 
@@ -785,7 +796,12 @@ public class WinHandler {
                     }
                 }
 
-                try { Thread.sleep(5); } catch (InterruptedException ignored) { break; }
+                boolean active = anyTurboEnabled;
+                for (int slot = 0; !active && slot < 4; slot++) {
+                    active = initReceived && controllerManager.isSlotEnabled(slot)
+                            && controllerManager.isVibrationEnabled(slot);
+                }
+                try { Thread.sleep(active ? 5 : 100); } catch (InterruptedException ignored) { break; }
             }
         });
         rumblePollerThread.start();
@@ -993,7 +1009,9 @@ public class WinHandler {
             if (size == 0) return false;
             sendPacket.setAddress(localhost);
             sendPacket.setPort(port);
-            socket.send(sendPacket);
+            DatagramSocket sender = socket;
+            if (sender == null) return false;
+            sender.send(sendPacket);
             return true;
         } catch (IOException e) {
             return false;
@@ -1008,14 +1026,17 @@ public class WinHandler {
     }
 
     private void startSendThread() {
-        Executors.newSingleThreadExecutor().execute(() -> {
-            while (running) {
-                synchronized (actions) {
-                    while (initReceived && !actions.isEmpty()) actions.poll().run();
-                    try { actions.wait(); } catch (InterruptedException ignored) {}
+        new Thread(() -> {
+            synchronized (actions) {
+                while (running) {
+                    if (initReceived && !actions.isEmpty()) {
+                        actions.poll().run();
+                    } else {
+                        try { actions.wait(); } catch (InterruptedException ignored) { return; }
+                    }
                 }
             }
-        });
+        }, "PixelWin-send").start();
     }
 
     public void exec(String command) {
@@ -1162,8 +1183,11 @@ public class WinHandler {
 
     public void execWithDelay(String command, int delaySeconds) {
         if (command == null || command.trim().isEmpty() || delaySeconds < 0) return;
-        Executors.newSingleThreadScheduledExecutor()
-                .schedule(() -> exec(command), delaySeconds, TimeUnit.SECONDS);
+        synchronized (this) {
+            if (!stopped) delayed.postDelayed(() -> {
+                if (running) exec(command);
+            }, TimeUnit.SECONDS.toMillis(delaySeconds));
+        }
     }
 
     /** Public hook for MacrosDialog to apply changes instantly. */

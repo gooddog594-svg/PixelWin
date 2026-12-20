@@ -1,6 +1,13 @@
-# PixelWin 0.1.4 · experimental ARM64 build
+# PixelWin 0.1.6 · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. No Android device was available for testing. Do not rely on the preview for important files or Steam credentials.
+
+## Changes in 0.1.6
+
+- Enable **Configure → Lightweight launch** to skip the virtual desktop wrapper and Wine menu setup for direct launches. Disable it if input fails or the session closes early.
+- Set the DXVK frame cap separately from render resolution, output limit and thermal scaling. The 50 FPS option leaves Android refresh settings alone.
+- Save individual Steam game settings without launching. Select a startup target and cancel automatic startup within three seconds.
+- Controller workers now exit on session teardown. Rumble checks slow down before controller initialisation or when vibration and turbo are disabled.
 
 ## Install
 

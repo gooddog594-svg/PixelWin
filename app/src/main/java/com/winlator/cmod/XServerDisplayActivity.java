@@ -992,6 +992,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     @Override
     protected void onDestroy() {
+        if (winHandler != null) winHandler.stop();
         super.onDestroy();
     }
 
