@@ -21,6 +21,29 @@ public final class OutputScale {
         return config + "," + entry;
     }
 
+    /** Preserve a lower configured cap; never raise the cap to 30. */
+    public static String batteryCap(String config) {
+        if (config != null) {
+            for (String entry : config.split(",")) if (entry.startsWith("framerate=")) {
+                try {
+                    int fps = Integer.parseInt(entry.substring("framerate=".length()));
+                    if (fps > 0 && fps <= 30) return config;
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+        return withCap(config, 0);
+    }
+
+    public static float sessionBrightness(int choice) {
+        return switch (choice) {
+            case 1 -> 0.25f;
+            case 2 -> 0.40f;
+            case 3 -> 0.60f;
+            case 4 -> 0.80f;
+            default -> -1f; // Android default; no persistent system setting change
+        };
+    }
+
     public static boolean nativeSize(int width, int height, int guestWidth, int guestHeight, float zoom) {
         return width > 0 && height > 0 && width == guestWidth && height == guestHeight && zoom == 1f;
     }

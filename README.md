@@ -1,6 +1,4 @@
-# PixelWin 0.1.13 · experimental ARM64 build
-
-[Download the signed Android APK](https://github.com/gooddog594-svg/PixelWin/releases/download/v0.1.13-preview/PixelWin-arm64.apk) · [Release notes](https://github.com/gooddog594-svg/PixelWin/releases/tag/v0.1.13-preview)
+# PixelWin 0.1.6 · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. No Android device was available for testing. Do not rely on the preview for important files or Steam credentials.
 
@@ -75,3 +73,9 @@ The post-processing path draws the scene once and allocates only one framebuffer
 The ARM64EC prefix uses Windows 10 Pro compatibility, build 19043. The Lite launcher adds a bottom taskbar, clock and left-aligned Start menu. The Wine desktop uses dark controls, blue title bars and an original blue wallpaper. A readable custom wallpaper takes priority. Start is on the Android home screen and stays out of fullscreen Windows sessions. This is a Wine environment without Microsoft Windows or Explorer shell binaries.
 
 The Actions workflow includes a prerelease job for pushed v-prefixed tags. Review third-party redistribution terms and configure stable signing before distributing builds. The repository does not contain any private signing keys.
+
+### Steam startup troubleshooting (0.1.17)
+
+Steam sessions now request normal Wine services and start with Steam's installation directory as the working directory. This addresses two possible causes of the reported `Failed to load steamui.dll` error, but it is not a confirmed device fix. Use **Steam troubleshooting** to check for the DLL and start a diagnostic session. You can review the bounded private Wine log on returning to the launcher. Review logs for private data before sharing. If the DLL is missing, use **Run Steam setup again** with the existing installation directory. Do not uninstall or delete the environment.
+
+Phone optimisation also offers session-local brightness and keep-awake controls, plus an optional 30 FPS DXVK ceiling when Android Battery Saver is active at launch. This never raises a lower game limit or changes the display refresh rate. Android continues to manage thermal and battery protections. No physical battery savings have been measured.

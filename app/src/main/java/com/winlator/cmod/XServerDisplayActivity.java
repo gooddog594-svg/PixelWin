@@ -310,11 +310,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         AppUtils.keepScreenOn(this);
         if (getIntent().hasExtra("pixelwin")) {
             SharedPreferences output = getSharedPreferences("output", MODE_PRIVATE);
-            if (output.getBoolean("hz60", false)) {
-                android.view.WindowManager.LayoutParams params = getWindow().getAttributes();
-                params.preferredRefreshRate = 60f;
-                getWindow().setAttributes(params);
-            }
+            android.view.WindowManager.LayoutParams params = getWindow().getAttributes();
+            if (output.getBoolean("hz60", false)) params.preferredRefreshRate = 60f;
+            params.screenBrightness = com.winlator.cmod.core.OutputScale.sessionBrightness(output.getInt("brightness",0));
+            getWindow().setAttributes(params);
+            if (!output.getBoolean("awake", true))
+                getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             if (output.getBoolean("sustained", false)
                     && getSystemService(android.os.PowerManager.class).isSustainedPerformanceModeSupported()) {
                 getWindow().setSustainedPerformanceMode(true);
@@ -417,7 +418,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         enableLogs = preferences.getBoolean("enable_wine_debug", false)
-                || preferences.getBoolean("enable_box86_64_logs", false);
+                || preferences.getBoolean("enable_box86_64_logs", false)
+                || getIntent().getBooleanExtra("steam_diagnostics", false);
         Menu menu = navigationView.getMenu();
         menu.findItem(R.id.main_menu_logs).setVisible(enableLogs);
         menu.findItem(R.id.main_menu_logs).setEnabled(enableLogs);
@@ -561,7 +563,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         String selected=getIntent().getStringExtra("pixelwin");
         int directOverride=selected!=null && selected.startsWith("game:")
                 ? getSharedPreferences("profiles",0).getInt("direct:"+selected.substring(5),0) : 0;
-        directLaunch=shortcut==null && com.winlator.cmod.core.SteamLibrary.directLaunch(
+        directLaunch=shortcut==null && !getIntent().getBooleanExtra("steam_diagnostics", false) && com.winlator.cmod.core.SteamLibrary.directLaunch(
                 selected,getSharedPreferences("output",0).getBoolean("direct",false),directOverride);
         if(selected!=null && selected.startsWith("game:")){
             SharedPreferences profiles=getSharedPreferences("profiles",0);
@@ -608,6 +610,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
         this.graphicsDriverConfig = GraphicsDriverConfigDialog.parseGraphicsDriverConfig(graphicsDriverConfig);
 
+        if (dxwrapper.equals("dxvk") && getIntent().hasExtra("pixelwin")
+                && getSharedPreferences("output",0).getBoolean("batteryCap",false)
+                && getSystemService(android.os.PowerManager.class).isPowerSaveMode())
+            dxwrapperConfig = com.winlator.cmod.core.OutputScale.batteryCap(dxwrapperConfig);
         if (dxwrapper.equals("dxvk") || dxwrapper.equals("vkd3d")) {
             this.dxwrapperConfig = DXVKConfigDialog.parseConfig(dxwrapperConfig);
         }
@@ -1007,6 +1013,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     @Override
     protected void onDestroy() {
+        if (debugDialog != null) {
+            ProcessHelper.removeDebugCallback(debugDialog);
+            debugDialog.closeLog();
+        }
         releaseAudioCallback();
         if (winHandler != null) winHandler.stop();
         super.onDestroy();
@@ -1616,6 +1626,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         else
             startupSelection = String.valueOf(container.getStartupSelection());
 
+        // Steam's updater and UI can depend on RPC, networking and other Wine services.
+        // Use normal services for Steam only; the saved game/desktop preference is unchanged.
+        if (com.winlator.cmod.core.SteamLibrary.steamSession(getIntent().getStringExtra("pixelwin")))
+            startupSelection = String.valueOf(Container.STARTUP_SELECTION_NORMAL);
         if (!startupSelection.equals(container.getExtra("startupSelection"))) {
             WineUtils.changeServicesStatus(container, Byte.parseByte(startupSelection) != Container.STARTUP_SELECTION_NORMAL);
             container.putExtra("startupSelection", startupSelection);
@@ -1787,6 +1801,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             envVars.put("WINEDLLOVERRIDES", com.winlator.cmod.core.SteamLibrary.skipMenuBuilder(
                     envVars.get("WINEDLLOVERRIDES")));
         }
+        if (getIntent().getBooleanExtra("steam_diagnostics", false))
+            envVars.put("WINEDEBUG", "-all,err+all,warn+module");
         guestProgramLauncherComponent.setEnvVars(envVars);
         guestProgramLauncherComponent.setTerminationCallback((status) -> finish());
 
@@ -2747,7 +2763,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 //            filename = "wineboot.exe";
 //        }
         else
-            filename = "wfm.exe";
+            filename = com.winlator.cmod.core.SteamLibrary.steamSession(getIntent().getStringExtra("pixelwin")) ? "steam.exe" : "wfm.exe";
         return filename;
     }
 

@@ -24,11 +24,26 @@ public final class SteamLibrary {
         return null;
     }
 
+    public static boolean steamSession(String target) {
+        return "setup".equals(target) || "steam".equals(target)
+            || (target != null && target.startsWith("game:") && valid(target.substring(5)));
+    }
+
+    // Steam needs its own working directory, not Wine's system32 or the desktop.
+    public static String clientStatus(File drive) {
+        File exe = client(drive);
+        if (exe == null) return "Steam executable missing.";
+        File ui = child(exe.getParentFile(), "steamui.dll");
+        if (!ui.isFile() || ui.length() == 0)
+            return "steamui.dll is missing or empty. Run Steam setup again in the same folder.";
+        return "steamui.dll is present (" + ui.length() + " bytes). If it fails to load, check Wine DLL diagnostics.";
+    }
+
     public static String command(File drive, String target) {
         File exe = client(drive);
         if (exe == null) throw new IllegalStateException("Steam is no longer installed");
         String relative = drive.toPath().relativize(exe.toPath()).toString().replace('/', '\\');
-        String command = "\"C:\\" + relative + "\"";
+        String command = "/dir \"C:\\" + relative.substring(0, relative.lastIndexOf('\\')) + "\" \"" + exe.getName() + "\"";
         if ("steam".equals(target)) return command;
         if (target != null && target.startsWith("game:") && valid(target.substring(5)))
             return command + " -applaunch " + target.substring(5);

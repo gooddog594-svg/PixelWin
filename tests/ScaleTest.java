@@ -21,7 +21,17 @@ public class ScaleTest {
    if(!sizes[i].equals(OutputScale.gameSize("global",i+1)))throw new AssertionError("resolution");
   for(int fallback:new int[]{-1,0,5})
    if(!"global".equals(OutputScale.gameSize("global",fallback)))throw new AssertionError("inheritance");
-  System.out.println("Ten DXVK caps, four render sizes and fallback checks passed");
+  for(int fps:new int[]{0,20,30,40,50,60,120}){
+    String config="version=2,framerate="+fps+",async=1";
+    String expected="version=2,framerate="+(fps>0 && fps<=30?fps:30)+",async=1";
+    if(!expected.equals(OutputScale.batteryCap(config))) throw new AssertionError("battery cap "+fps);
+  }
+  if(!"version=2,framerate=30".equals(OutputScale.batteryCap("version=2"))
+    || OutputScale.sessionBrightness(0)!=-1f || OutputScale.sessionBrightness(1)!=0.25f
+    || OutputScale.sessionBrightness(2)!=0.4f || OutputScale.sessionBrightness(3)!=0.6f
+    || OutputScale.sessionBrightness(4)!=0.8f || OutputScale.sessionBrightness(99)!=-1f)
+      throw new AssertionError("phone settings");
+  System.out.println("Ten DXVK caps, four render sizes, battery cap and session brightness checks passed");
   for(boolean global:new boolean[]{true,false}){
    for(int choice=-1;choice<=3;choice++){
     boolean expected=choice==1?true:choice==2?false:global;

@@ -50,10 +50,15 @@ public class SteamTest {
             throw new AssertionError("shortcut lookup");
         Files.delete(extra.resolve("appmanifest_20.acf"));
         if(SteamLibrary.hasGame(drive.toFile(),"20"))throw new AssertionError("removed game");
-        if(!SteamLibrary.command(drive.toFile(),"game:20").equals("\"C:\\Program Files\\Steam\\Steam.exe\" -applaunch 20"))
+        if(!SteamLibrary.command(drive.toFile(),"game:20").equals("/dir \"C:\\Program Files\\Steam\" \"Steam.exe\" -applaunch 20"))
             throw new AssertionError("Steam command");
         try {SteamLibrary.command(drive.toFile(),"game:20 -bad");throw new AssertionError();}
         catch(IllegalArgumentException expected){}
+        if(!SteamLibrary.clientStatus(drive.toFile()).contains("missing or empty"))throw new AssertionError("missing UI");
+        Files.writeString(steam.resolve("SteamUI.dll"),"test");
+        if(!SteamLibrary.clientStatus(drive.toFile()).contains("present"))throw new AssertionError("present UI");
+        if(!SteamLibrary.steamSession("steam") || !SteamLibrary.steamSession("setup") || !SteamLibrary.steamSession("game:20")
+            || SteamLibrary.steamSession("desktop") || SteamLibrary.steamSession("game:20 -bad"))throw new AssertionError("service selection");
         for(String folder:new String[]{"Steam","Program Files (x86)/Steam"}){
             Files.delete(SteamLibrary.client(drive.toFile()).toPath());
             Path exe=Files.createDirectories(drive.resolve(folder)).resolve("steam.exe");

@@ -153,19 +153,35 @@ public final class LiteActivity extends AppCompatActivity {
         PowerManager power=getSystemService(PowerManager.class);
         SharedPreferences prefs=getSharedPreferences("output",0);
         boolean supported=power.isSustainedPerformanceModeSupported();
-        String[] labels=supported
-            ?new String[]{"Adaptive thermal scaling","Prefer 60 Hz during play","Sustained performance mode"}
-            :new String[]{"Adaptive thermal scaling","Prefer 60 Hz during play"};
-        boolean[] selected={prefs.getBoolean("adaptive",false),prefs.getBoolean("hz60",false),
-            prefs.getBoolean("sustained",false)};
-        new AlertDialog.Builder(this).setTitle(Build.MODEL+" · Session options")
-            .setMultiChoiceItems(labels,java.util.Arrays.copyOf(selected,labels.length),
-                (dialog,index,checked)->selected[index]=checked)
-            .setPositiveButton("Save",(dialog,which)->{
-                prefs.edit().putBoolean("adaptive",selected[0]).putBoolean("hz60",selected[1])
-                    .putBoolean("sustained",supported && selected[2]).apply();
+        LinearLayout form=new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20),dp(8),dp(20),dp(8));
+        CheckBox thermal=phoneToggle(form,"Adaptive thermal scaling",prefs.getBoolean("adaptive",false));
+        CheckBox hz=phoneToggle(form,"Prefer 60 Hz display during play",prefs.getBoolean("hz60",false));
+        CheckBox sustained=phoneToggle(form,"Sustained performance mode",prefs.getBoolean("sustained",false) && supported);
+        sustained.setEnabled(supported);
+        CheckBox saver=phoneToggle(form,"When Battery Saver is on: cap DXVK to 30 FPS at launch",
+            prefs.getBoolean("batteryCap",false));
+        CheckBox awake=phoneToggle(form,"Keep screen awake during play",prefs.getBoolean("awake",true));
+        Spinner brightness=choice(form,"Session screen brightness",new String[]{
+            "Android default","25% · dim","40%","60%","80%"},prefs.getInt("brightness",0));
+        ScrollView scroll=new ScrollView(this);
+        scroll.addView(form);
+        new AlertDialog.Builder(this).setTitle(Build.MODEL+" · Phone optimisation")
+            .setView(scroll).setPositiveButton("Save",(dialog,which)->{
+                prefs.edit().putBoolean("adaptive",thermal.isChecked()).putBoolean("hz60",hz.isChecked())
+                    .putBoolean("sustained",supported && sustained.isChecked())
+                    .putBoolean("batteryCap",saver.isChecked()).putBoolean("awake",awake.isChecked())
+                    .putInt("brightness",brightness.getSelectedItemPosition()).apply();
                 home();
             }).setNegativeButton("Cancel",null).show();
+    }
+
+    private CheckBox phoneToggle(LinearLayout parent,String label,boolean enabled){
+        CheckBox box=new CheckBox(this);
+        box.setText(label);box.setChecked(enabled);
+        parent.addView(box);
+        return box;
     }
 
     private void batterySettings(){
@@ -232,7 +248,7 @@ public final class LiteActivity extends AppCompatActivity {
             PowerManager power=getSystemService(PowerManager.class);
             action("Phone optimisation",false,this::phoneOptions);
             action("Android Battery Saver   ·   "+(power.isPowerSaveMode()?"On":"Off")+"   ›",false,this::batterySettings);
-            row("Thermal scaling lowers output down to 720p as the phone heats up and waits 30 seconds before increasing it. 60 Hz requests a lower display refresh rate. "+
+            row("Thermal scaling lowers output down to 720p when hot. Brightness and screen-awake settings apply only inside PixelWin. The optional Battery Saver cap is applied when launching a DXVK session. 50 FPS is a game cap, not a display refresh rate. "+
                 (power.isSustainedPerformanceModeSupported()?"Sustained mode may trade peak speed for steadier play. ":"")+
                 "Battery Saver is controlled in Android settings.",14,GRAY);
             action(installed?"Open Steam":"Install Steam from Valve",true,()->{
@@ -241,6 +257,25 @@ public final class LiteActivity extends AppCompatActivity {
             });
             if(installed){
                 action("Installed Steam games",false,this::games);
+                action("Steam troubleshooting",false,()->new AlertDialog.Builder(this)
+                    .setTitle("Steam startup diagnostics")
+                    .setMessage(com.winlator.cmod.core.SteamLibrary.clientStatus(drive(""))+
+                        "\n\nTry the diagnostic launch. If Steam shows an error, open the in-session Logs menu and inspect Wine errors. Logs may contain private paths or account details; review before sharing.")
+                    .setNegativeButton("Close",null)
+                    .setPositiveButton("Diagnostic launch",(d,w)->launch("steam",true)).show());
+                if(new File(getFilesDir(),"last-wine-debug.txt").isFile())
+                    action("View last Wine debug log",false,()->task(()->{},()->{
+                        try {
+                            String log=java.nio.file.Files.readString(new File(getFilesDir(),"last-wine-debug.txt").toPath());
+                            TextView details=new TextView(this);
+                            details.setTextIsSelectable(true);
+                            details.setText(log.isEmpty()?"No Wine debug output captured.":log);
+                            ScrollView scroll=new ScrollView(this);
+                            scroll.addView(details);
+                            new AlertDialog.Builder(this).setTitle("Wine debug log · review before sharing")
+                                .setView(scroll).setPositiveButton("Close",null).show();
+                        } catch(IOException e){error(e.toString());}
+                    }));
                 action("Run Steam setup again",false,()->new AlertDialog.Builder(this)
                     .setTitle("Run Valve’s installer again?")
                     .setMessage("Use this if Steam setup was interrupted. Choose your existing Steam folder in the installer. Back up local saves first.")
@@ -473,12 +508,13 @@ public final class LiteActivity extends AppCompatActivity {
     }
     void manager(int id){startActivity(new Intent(this,MainActivity.class).putExtra("selected_menu_item_id",id));}
     File drive(String path){return new File(lite.getRootDir(),".wine/drive_c/"+path);}
-    void launch(String target){
+    void launch(String target){ launch(target,false); }
+    void launch(String target,boolean diagnostics){
         if(("steam".equals(target)||target.startsWith("game:")) && !steamInstalled()){
             error("Steam was moved or removed. Check its installation.");
             return;
         }
-        startActivity(new Intent(this,XServerDisplayActivity.class).putExtra("container_id",lite.id).putExtra("pixelwin",target));
+        startActivity(new Intent(this,XServerDisplayActivity.class).putExtra("container_id",lite.id).putExtra("pixelwin",target).putExtra("steam_diagnostics",diagnostics));
     }
     private static String profileLabel(int i){
         int fps=OutputScale.cap(i);

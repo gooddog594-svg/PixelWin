@@ -175,6 +175,7 @@ public class LogView extends View {
 
     public void append(String line) {
         synchronized (lock) {
+            if (lines.size() >= 1000) lines.remove(0);
             lines.add("["+DateFormat.format("HH:mm:ss", System.currentTimeMillis())+"]  "+line.replace("\n", ""));
             computeScrollSize();
         }
