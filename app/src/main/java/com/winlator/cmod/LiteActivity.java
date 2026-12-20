@@ -266,7 +266,7 @@ public final class LiteActivity extends AppCompatActivity {
                 if(new File(getFilesDir(),"last-wine-debug.txt").isFile())
                     action("View last Wine debug log",false,()->task(()->{},()->{
                         try {
-                            String log=java.nio.file.Files.readString(new File(getFilesDir(),"last-wine-debug.txt").toPath());
+                            String log=new String(java.nio.file.Files.readAllBytes(new File(getFilesDir(),"last-wine-debug.txt").toPath()),java.nio.charset.StandardCharsets.UTF_8);
                             TextView details=new TextView(this);
                             details.setTextIsSelectable(true);
                             details.setText(log.isEmpty()?"No Wine debug output captured.":log);
