@@ -482,9 +482,57 @@ public final class LiteActivity extends AppCompatActivity {
             .forEachOrdered(e->entries.put(e.getKey(),e.getValue())),()->{
             home();
             if(entries.isEmpty()){status.setText("No installed games found in Steam libraries on C drive.");return;}
-            String[] ids=entries.keySet().toArray(new String[0]);
-            new AlertDialog.Builder(this).setTitle("Launch through Steam")
-                .setItems(entries.values().toArray(new String[0]),(d,i)->gameProfile(ids[i],entries.get(ids[i]))).show();
+            if(!foreground || isFinishing() || lite==null)return;
+            SharedPreferences profiles=getSharedPreferences("profiles",0);
+            java.util.Set<String> favourites=new java.util.HashSet<>();
+            for(String id:entries.keySet())
+                if(profiles.getBoolean("favourite:"+id,false))favourites.add(id);
+
+            LinearLayout body=new LinearLayout(this);
+            body.setOrientation(LinearLayout.VERTICAL);
+            body.setPadding(dp(16),0,dp(16),0);
+            EditText search=new EditText(this);
+            search.setHint("Search by title or Steam app ID");
+            search.setSingleLine(true);
+            body.addView(search);
+            CheckBox only=phoneToggle(body,"Favourites only",false);
+            TextView count=new TextView(this);
+            count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            body.addView(count);
+            ListView list=new ListView(this);
+            body.addView(list,new LinearLayout.LayoutParams(-1,dp(300),1));
+            ArrayAdapter<String> rows=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1);
+            list.setAdapter(rows);
+            java.util.List<String> visible=new java.util.ArrayList<>();
+            Runnable refresh=()->{
+                visible.clear();
+                visible.addAll(com.winlator.cmod.core.SteamLibrary.filterGames(
+                    entries,favourites,search.getText().toString(),only.isChecked()));
+                rows.setNotifyOnChange(false);
+                rows.clear();
+                for(String id:visible)
+                    rows.add((favourites.contains(id)?"★  ":"")+entries.get(id)+"  ·  "+id);
+                rows.notifyDataSetChanged();
+                count.setText(visible.isEmpty()?"No matches. Try another search or filter.":
+                    visible.size()+" of "+entries.size()+" games");
+                list.setSelection(0);
+            };
+            search.addTextChangedListener(new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+                public void onTextChanged(CharSequence s,int start,int before,int count){}
+                public void afterTextChanged(android.text.Editable s){refresh.run();}
+            });
+            only.setOnCheckedChangeListener((button,checked)->refresh.run());
+            refresh.run();
+            AlertDialog library=new AlertDialog.Builder(this).setTitle("Installed Steam games")
+                .setView(body).setNegativeButton("Close",null).create();
+            list.setOnItemClickListener((parent,view,index,rowId)->{
+                if(index<0 || index>=visible.size())return;
+                String id=visible.get(index);
+                library.dismiss();
+                gameProfile(id,entries.get(id));
+            });
+            library.show();
         });
     }
     void gameProfile(String id,String name){
@@ -518,7 +566,9 @@ public final class LiteActivity extends AppCompatActivity {
                 picker.setSelection(0);
         });
         form.addView(reset);
-        Runnable save=()->prefs.edit().putInt(id,fps.getSelectedItemPosition())
+        CheckBox favourite=phoneToggle(form,"Show in favourites",prefs.getBoolean("favourite:"+id,false));
+        Runnable save=()->prefs.edit().putBoolean("favourite:"+id,favourite.isChecked())
+            .putInt(id,fps.getSelectedItemPosition())
             .putInt("size:"+id,resolution.getSelectedItemPosition())
             .putInt("direct:"+id,direct.getSelectedItemPosition())
             .putInt("limit:"+id,limit.getSelectedItemPosition())

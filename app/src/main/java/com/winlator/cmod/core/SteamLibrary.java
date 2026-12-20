@@ -96,6 +96,23 @@ public final class SteamLibrary {
     }
 
     private static final Pattern PATH = Pattern.compile("^\\s*\"path\"\\s+\"([^\"]+)\"\\s*$", Pattern.CASE_INSENSITIVE);
+    // Preserve the launcher’s title order within each group. IDs keep duplicate titles distinct.
+    public static List<String> filterGames(Map<String,String> entries, Set<String> favourites,
+                                            String query, boolean onlyFavourites) {
+        String term=query.trim().toLowerCase(Locale.ROOT);
+        List<String> first=new ArrayList<>(), rest=new ArrayList<>();
+        for(Map.Entry<String,String> entry:entries.entrySet()){
+            String id=entry.getKey();
+            boolean favourite=favourites.contains(id);
+            if(onlyFavourites && !favourite)continue;
+            if(!term.isEmpty() && !id.contains(term)
+                    && !entry.getValue().toLowerCase(Locale.ROOT).contains(term))continue;
+            (favourite?first:rest).add(id);
+        }
+        first.addAll(rest);
+        return first;
+    }
+
     public static Map<String,String> installed(File drive) {
         return installed(drive,null);
     }

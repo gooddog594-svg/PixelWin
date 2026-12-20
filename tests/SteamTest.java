@@ -11,6 +11,17 @@ public class SteamTest {
         if(SteamLibrary.directLaunch(target,true,1))throw new AssertionError(target);
     if(!SteamLibrary.directLaunch("game:10",false,1) || SteamLibrary.directLaunch("game:10",true,2))
         throw new AssertionError("game override");
+    Map<String,String> catalog=new java.util.LinkedHashMap<>();
+    catalog.put("10","Alpha");
+    catalog.put("20","Portal");
+    catalog.put("30","Portal");
+    var stars=java.util.Set.of("30","999");
+    if(!SteamLibrary.filterGames(catalog,stars,"",false).equals(java.util.List.of("30","10","20"))
+        || !SteamLibrary.filterGames(catalog,stars,"  ORTa ",false).equals(java.util.List.of("30","20"))
+        || !SteamLibrary.filterGames(catalog,stars,"20",false).equals(java.util.List.of("20"))
+        || !SteamLibrary.filterGames(catalog,stars,"",true).equals(java.util.List.of("30"))
+        || !SteamLibrary.filterGames(catalog,stars,"Alpha",true).isEmpty())
+        throw new AssertionError("Steam search and favourite ordering");
     String[] logs={"", "No space left on device", "Failed to load SteamUI.dll",
         "001:err:module:import_dll Library missing", "VK_ERROR_INITIALIZATION_FAILED", "Steam started"};
     String[] hints={"No output","Storage","Steam reported","Wine reported","A Vulkan","No recognised"};
