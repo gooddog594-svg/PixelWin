@@ -31,6 +31,19 @@ public final class OutputScale {
     public static int outputUnit(int status){
         return status>=3?80:status>=2?100:120;
     }
+    public static int gameCeiling(int global, int choice) {
+        return switch (choice) {
+            case 1 -> 720;
+            case 2 -> 900;
+            case 3 -> 1080;
+            default -> global;
+        };
+    }
+
+    public static boolean gameToggle(boolean global, int choice) {
+        return choice == 1 || (choice != 2 && global);
+    }
+
     public static int limitedUnit(int status, int ceiling){
         int max = ceiling == 720 ? 80 : ceiling == 900 ? 100 : 120;
         return Math.min(max, outputUnit(status));

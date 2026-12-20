@@ -59,7 +59,7 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
 
     public GLRenderer(XServerView xServerView, XServer xServer) {
         this.xServerView = xServerView;
-        scaledMaterial=xServerView.getContext().getSharedPreferences("output",0).getBoolean("sharp",true)
+        scaledMaterial=xServerView.isFsrEnabled()
             ?new com.winlator.cmod.renderer.material.EasuMaterial():nativeMaterial;
         windowMaterial = scaledMaterial;
         this.xServer = xServer;

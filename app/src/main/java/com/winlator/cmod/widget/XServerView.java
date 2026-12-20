@@ -7,18 +7,30 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 import com.winlator.cmod.renderer.GLRenderer;
+import com.winlator.cmod.core.OutputScale;
 import com.winlator.cmod.xserver.XServer;
 
 @SuppressLint("ViewConstructor")
 public class XServerView extends GLSurfaceView {
     private final GLRenderer renderer;
 
-    public XServerView(Context context, XServer xServer) {
+    private final boolean fsrEnabled;
+    public boolean isFsrEnabled(){return fsrEnabled;}
+
+    public XServerView(Context context, XServer xServer, String steamId) {
         super(context);
         setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,android.view.Gravity.CENTER));
         android.content.SharedPreferences settings=context.getSharedPreferences("output",0);
-        ceiling=settings.getInt("ceiling",1080);
-        adaptive=settings.getBoolean("adaptive",false) && ceiling>720;
+        int limit=0, sharp=0, thermal=0;
+        if(steamId!=null && com.winlator.cmod.core.SteamLibrary.valid(steamId)){
+            android.content.SharedPreferences profiles=context.getSharedPreferences("profiles",0);
+            limit=profiles.getInt("limit:"+steamId,0);
+            sharp=profiles.getInt("sharp:"+steamId,0);
+            thermal=profiles.getInt("adaptive:"+steamId,0);
+        }
+        ceiling=OutputScale.gameCeiling(settings.getInt("ceiling",1080),limit);
+        adaptive=ceiling>720 && OutputScale.gameToggle(settings.getBoolean("adaptive",false),thermal);
+        fsrEnabled=OutputScale.gameToggle(settings.getBoolean("sharp",true),sharp);
         power=context.getSystemService(android.os.PowerManager.class);
         applySize(targetSize());
         setEGLContextClientVersion(3);

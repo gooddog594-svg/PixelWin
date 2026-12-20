@@ -1889,8 +1889,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     private void setupUI() {
         FrameLayout rootView = findViewById(R.id.FLXServerDisplay);
-        xServerView = new XServerView(this, xServer);
-        if(getSharedPreferences("output",0).getBoolean("sharp",true))
+        String target=getIntent().getStringExtra("pixelwin");
+        String steamId=target!=null && target.startsWith("game:") ? target.substring(5) : null;
+        xServerView = new XServerView(this, xServer, steamId);
+        if(xServerView.isFsrEnabled())
             xServerView.getRenderer().getEffectComposer().addEffect(new com.winlator.cmod.renderer.effects.RcasEffect());
         final GLRenderer renderer = xServerView.getRenderer();
         renderer.setCursorVisible(false);

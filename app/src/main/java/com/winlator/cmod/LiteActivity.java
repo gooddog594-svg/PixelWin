@@ -320,14 +320,33 @@ public final class LiteActivity extends AppCompatActivity {
         resolutionOptions[0]="Global · "+lite.getScreenSize();
         System.arraycopy(sizes,0,resolutionOptions,1,sizes.length);
         Spinner resolution=choice(form,"Render resolution",resolutionOptions,prefs.getInt("size:"+id,0));
+        SharedPreferences output=getSharedPreferences("output",0);
+        Spinner limit=choice(form,"Output limit",new String[]{
+            "Global · "+output.getInt("ceiling",1080)+"p","720p","900p","1080p"},
+            prefs.getInt("limit:"+id,0));
+        Spinner sharp=choice(form,"FSR 1",toggleOptions(output.getBoolean("sharp",true)),
+            prefs.getInt("sharp:"+id,0));
+        Spinner thermal=choice(form,"Thermal scaling",toggleOptions(output.getBoolean("adaptive",false)),
+            prefs.getInt("adaptive:"+id,0));
+        Runnable save=()->prefs.edit().putInt(id,fps.getSelectedItemPosition())
+            .putInt("size:"+id,resolution.getSelectedItemPosition())
+            .putInt("limit:"+id,limit.getSelectedItemPosition())
+            .putInt("sharp:"+id,sharp.getSelectedItemPosition())
+            .putInt("adaptive:"+id,thermal.getSelectedItemPosition()).apply();
         ScrollView scroll=new ScrollView(this);
         scroll.addView(form);
         new AlertDialog.Builder(this).setTitle(name).setView(scroll)
+            .setNeutralButton("Save",(dialog,w)->{
+                save.run();
+                status.setText("Saved settings for "+name);
+            })
             .setPositiveButton("Save and launch",(dialog,w)->{
-                prefs.edit().putInt(id,fps.getSelectedItemPosition())
-                    .putInt("size:"+id,resolution.getSelectedItemPosition()).apply();
+                save.run();
                 launch("game:"+id);
             }).setNegativeButton("Cancel",null).show();
+    }
+    private String[] toggleOptions(boolean enabled){
+        return new String[]{"Global · "+(enabled?"On":"Off"),"On","Off"};
     }
     private Spinner choice(LinearLayout form,String label,String[] values,int current){
         TextView title=new TextView(this);

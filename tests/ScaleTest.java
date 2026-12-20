@@ -22,6 +22,18 @@ public class ScaleTest {
   for(int fallback:new int[]{-1,0,5})
    if(!"global".equals(OutputScale.gameSize("global",fallback)))throw new AssertionError("inheritance");
   System.out.println("Ten DXVK caps, four render sizes and fallback checks passed");
+  for(boolean global:new boolean[]{true,false}){
+   for(int choice=-1;choice<=3;choice++){
+    boolean expected=choice==1?true:choice==2?false:global;
+    if(OutputScale.gameToggle(global,choice)!=expected)throw new AssertionError("toggle override");
+   }
+  }
+  for(int global:new int[]{720,900,1080}){
+   int[] limits={global,720,900,1080,global};
+   for(int i=0;i<limits.length;i++)
+    if(OutputScale.gameCeiling(global,i)!=limits[i])throw new AssertionError("output override");
+  }
+  System.out.println("25 per-game override and inheritance checks passed");
   int[] heights={1080,1080,900,720,720,720,720};
   for(int i=0;i<7;i++){
    for(int ceiling:new int[]{720,900,1080,0,9999}){
