@@ -28,6 +28,9 @@ public final class LiteActivity extends AppCompatActivity {
     LinearLayout panel;
     TextView status;
     Container lite;
+    private static final String GAME_ACTION="com.winlator.cmod.OPEN_PINNED_GAME";
+    private String pendingGame;
+    private boolean foreground;
     boolean busy;
     private boolean firstLaunch;
     private AlertDialog bootDialog;
@@ -54,17 +57,35 @@ public final class LiteActivity extends AppCompatActivity {
         super.onCreate(b);
         firstLaunch = b == null && Intent.ACTION_MAIN.equals(getIntent().getAction())
                 && !getIntent().getBooleanExtra("pixelwin_return_to_launcher",false);
+        if(b==null && GAME_ACTION.equals(getIntent().getAction())){
+            String key=getIntent().getStringExtra("shortcut");
+            if(key!=null && key.length()==36)
+                pendingGame=getSharedPreferences("pinned_games",0).getString("token:"+key,null);
+        }
         ControllerManager.getInstance().init(getApplicationContext());
         if(getSupportActionBar()!=null)getSupportActionBar().hide();
         PreferenceManager.getDefaultSharedPreferences(this).edit().putBoolean("dark_mode",true).apply();
     }
     @Override protected void onResume(){
         super.onResume();
+        foreground=true;
         if(!busy) home();
-        if(firstLaunch && lite!=null) startPreferredSession();
+        if(pendingGame!=null && lite!=null && !busy){
+            String id=pendingGame;
+            pendingGame=null;
+            File driveC=drive("");
+            task(()->{
+                if(!com.winlator.cmod.core.SteamLibrary.hasGame(driveC,id))
+                    throw new IOException("Game unavailable. Check Installed Steam games.");
+            },()->{
+                if(!isFinishing() && foreground) launch("game:"+id);
+                else if(!isFinishing()) status.setText("Open Installed Steam games to launch.");
+            });
+        }else if(firstLaunch && lite!=null) startPreferredSession();
         firstLaunch=false;
     }
     @Override protected void onPause(){
+        foreground=false;
         cancelBoot();
         super.onPause();
     }
@@ -155,7 +176,7 @@ public final class LiteActivity extends AppCompatActivity {
         desktop.setOrientation(LinearLayout.VERTICAL);
         desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(desktop);
-        row("PIXELWIN    /    0.1.9    DEV",12,MINT).setLetterSpacing(.14f);
+        row("PIXELWIN    /    0.1.10    DEV",12,MINT).setLetterSpacing(.14f);
         row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;
@@ -345,6 +366,16 @@ public final class LiteActivity extends AppCompatActivity {
             .putInt("limit:"+id,limit.getSelectedItemPosition())
             .putInt("sharp:"+id,sharp.getSelectedItemPosition())
             .putInt("adaptive:"+id,thermal.getSelectedItemPosition()).apply();
+        android.content.pm.ShortcutManager manager=getSystemService(android.content.pm.ShortcutManager.class);
+        if(manager!=null && manager.isRequestPinShortcutSupported()){
+            Button pin=new Button(this);
+            pin.setText("Save and add to Home screen");
+            form.addView(pin);
+            pin.setOnClickListener(v->{
+                save.run();
+                pinGame(manager,id,name);
+            });
+        }
         ScrollView scroll=new ScrollView(this);
         scroll.addView(form);
         new AlertDialog.Builder(this).setTitle(name).setView(scroll)
@@ -357,6 +388,27 @@ public final class LiteActivity extends AppCompatActivity {
                 launch("game:"+id);
             }).setNegativeButton("Cancel",null).show();
     }
+    private void pinGame(android.content.pm.ShortcutManager manager,String id,String name){
+        if(!com.winlator.cmod.core.SteamLibrary.valid(id))return;
+        SharedPreferences pins=getSharedPreferences("pinned_games",0);
+        String token=pins.getString("game:"+id,null);
+        if(token==null){
+            token=java.util.UUID.randomUUID().toString();
+            pins.edit().putString("game:"+id,token).putString("token:"+token,id).apply();
+        }
+        Intent open=new Intent(this,LiteActivity.class).setAction(GAME_ACTION)
+            .putExtra("shortcut",token).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        String label=name.trim().isEmpty()?"Steam "+id:name.trim();
+        try{
+            android.content.pm.ShortcutInfo shortcut=new android.content.pm.ShortcutInfo.Builder(this,"steam-"+id)
+                .setShortLabel(label).setLongLabel(label)
+                .setIcon(android.graphics.drawable.Icon.createWithResource(this,R.mipmap.ic_launcher))
+                .setIntent(open).build();
+            if(manager.requestPinShortcut(shortcut,null))return;
+        }catch(IllegalStateException | IllegalArgumentException | SecurityException ignored){}
+        Toast.makeText(this,"Could not request a Home screen shortcut.",Toast.LENGTH_LONG).show();
+    }
+
     private String[] toggleOptions(boolean enabled){
         return new String[]{"Global · "+(enabled?"On":"Off"),"On","Off"};
     }

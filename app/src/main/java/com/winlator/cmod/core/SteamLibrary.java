@@ -37,10 +37,19 @@ public final class SteamLibrary {
 
     private static final Pattern PATH = Pattern.compile("^\\s*\"path\"\\s+\"([^\"]+)\"\\s*$", Pattern.CASE_INSENSITIVE);
     public static Map<String,String> installed(File drive) {
+        return installed(drive,null);
+    }
+
+    public static boolean hasGame(File drive,String id) {
+        return valid(id) && installed(drive,id).containsKey(id);
+    }
+
+    private static Map<String,String> installed(File drive,String wanted) {
         File exe = client(drive);
         if (exe == null) return Collections.emptyMap();
         File primary = child(exe.getParentFile(), "steamapps");
-        Map<String,String> games = scan(primary);
+        Map<String,String> games = scan(primary,wanted);
+        if (wanted!=null && !games.isEmpty()) return games;
         File index = child(primary, "libraryfolders.vdf");
         if (!index.isFile() || index.length() > 1048576) return games;
         try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(index), StandardCharsets.UTF_8))) {
@@ -57,7 +66,8 @@ public final class SteamLibrary {
                     if (!library.toPath().startsWith(root.toPath())) continue;
                     File apps = child(library,"steamapps").getCanonicalFile();
                     if (apps.toPath().startsWith(root.toPath()) && seen.add(apps))
-                        scan(apps).forEach(games::putIfAbsent);
+                        scan(apps,wanted).forEach(games::putIfAbsent);
+                    if (wanted!=null && !games.isEmpty()) return games;
                 } catch (IOException ignored) { /* Keep other libraries available. */ }
             }
         } catch (IOException ignored) { /* The primary library is still usable. */ }
@@ -82,8 +92,12 @@ public final class SteamLibrary {
     }
 
     public static Map<String,String> scan(File folder){
+        return scan(folder,null);
+    }
+
+    private static Map<String,String> scan(File folder,String wanted){
         Map<String,String> games=new TreeMap<>();
-        File[] files=folder.listFiles((d,n)->n.matches("appmanifest_[0-9]{1,10}\\.acf"));
+        File[] files=wanted!=null ? new File[]{new File(folder,"appmanifest_"+wanted+".acf")} : folder.listFiles((d,n)->n.matches("appmanifest_[0-9]{1,10}\\.acf"));
         if(files==null)return games;
         for(File f:files){
             if(!f.isFile()||f.length()>1048576)continue;

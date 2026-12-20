@@ -45,6 +45,11 @@ public class SteamTest {
             "\"path\" \"C:\\\\Games\"\n\"path\" \"C:/../outside\"\n\"path\" \"C:/Link\"\n\"path\" \"C:/Games\"\n");
         if(!SteamLibrary.installed(drive.toFile()).equals(Map.of("10","Test game","20","Test game")))
             throw new AssertionError("secondary library or path confinement");
+        if(!SteamLibrary.hasGame(drive.toFile(),"10") || !SteamLibrary.hasGame(drive.toFile(),"20")
+           || SteamLibrary.hasGame(drive.toFile(),"30") || SteamLibrary.hasGame(drive.toFile(),"20 -bad"))
+            throw new AssertionError("shortcut lookup");
+        Files.delete(extra.resolve("appmanifest_20.acf"));
+        if(SteamLibrary.hasGame(drive.toFile(),"20"))throw new AssertionError("removed game");
         if(!SteamLibrary.command(drive.toFile(),"game:20").equals("\"C:\\Program Files\\Steam\\Steam.exe\" -applaunch 20"))
             throw new AssertionError("Steam command");
         try {SteamLibrary.command(drive.toFile(),"game:20 -bad");throw new AssertionError();}
