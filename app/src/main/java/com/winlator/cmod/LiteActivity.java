@@ -16,7 +16,7 @@ import com.winlator.cmod.core.RuntimePack;
 import com.winlator.cmod.core.LiteRecovery;
 import com.winlator.cmod.core.Transfer;
 import com.winlator.cmod.core.OutputScale;
-import com.winlator.cmod.inputcontrols.ControllerManager;
+
 import com.winlator.cmod.xenvironment.*;
 import org.json.JSONObject;
 import java.io.*;
@@ -64,13 +64,31 @@ public final class LiteActivity extends AppCompatActivity {
             if(key!=null && key.length()==36)
                 pendingGame=getSharedPreferences("pinned_games",0).getString("token:"+key,null);
         }
-        ControllerManager.getInstance().init(getApplicationContext());
-        if(getSupportActionBar()!=null)getSupportActionBar().hide();
         PreferenceManager.getDefaultSharedPreferences(this).edit().putBoolean("dark_mode",true).apply();
     }
     @Override protected void onResume(){
         super.onResume();
         foreground=true;
+        try {
+            showLauncher();
+        } catch(RuntimeException | LinkageError failure) {
+            firstLaunch=false;
+            pendingGame=null;
+            cancelBoot();
+            android.util.Log.e("PixelWin","Launcher startup failed",failure);
+            TextView details=new TextView(this);
+            details.setPadding(dp(20),dp(40),dp(20),dp(20));
+            details.setTextColor(Color.WHITE);
+            details.setBackgroundColor(BG);
+            details.setTextIsSelectable(true);
+            details.setText("PixelWin startup failed. Share this error to diagnose it.\n\n"
+                +android.util.Log.getStackTraceString(failure));
+            ScrollView scroll=new ScrollView(this);
+            scroll.addView(details);
+            setContentView(scroll);
+        }
+    }
+    private void showLauncher(){
         if(!busy) home();
         if(pendingGame!=null && lite!=null && !busy){
             String id=pendingGame;
@@ -159,9 +177,9 @@ public final class LiteActivity extends AppCompatActivity {
     }
     @Override public void onBackPressed(){if(!busy)finish();}
     boolean ready(){
+        if(!RuntimePack.installed(RuntimeStore.file(this)))return false;
         ImageFs img=ImageFs.find(this);
-        File pack=RuntimeStore.file(this);
-        return RuntimePack.installed(pack) && img.isValid() &&
+        return img.isValid() &&
             img.getVersion()>=ImageFsInstaller.LATEST_VERSION &&
             intact(img);
     }
@@ -179,7 +197,7 @@ public final class LiteActivity extends AppCompatActivity {
         desktop.setOrientation(LinearLayout.VERTICAL);
         desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(desktop);
-        row("PIXELWIN    /    0.1.13    DEV",12,MINT).setLetterSpacing(.14f);
+        row("PIXELWIN    /    0.1.14    DEV",12,MINT).setLetterSpacing(.14f);
         row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;

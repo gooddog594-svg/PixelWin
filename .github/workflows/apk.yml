@@ -65,3 +65,33 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
             --title "PixelWin $GITHUB_REF_NAME" \
             --notes "Experimental ARM64 preview. Device testing pending. CI development signatures may differ from previous builds. Back up existing Cmod data."
+  launcher:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PixelWin-arm64
+      - name: Exercise launcher on Android 15 without guest libraries
+        run: |
+          set -eo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          sdkmanager "emulator" "system-images;android-35;default;x86_64" "build-tools;35.0.0" >/dev/null
+          sudo setfacl -m u:"$(id -un)":rw /dev/kvm || sudo chown "$(id -un)" /dev/kvm
+          echo no | avdmanager create avd -n test -k "system-images;android-35;default;x86_64"
+          emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          trap 'adb logcat -d -b crash | tail -100; tail -10 emulator.log; adb emu kill || true' EXIT
+          zip -qd PixelWin-arm64.apk 'lib/*'
+          keytool -genkeypair -alias smoke -keystore smoke.jks -storepass android -keypass android -dname CN=Smoke -keyalg RSA
+          apksigner sign --ks smoke.jks --ks-pass pass:android PixelWin-arm64.apk
+          timeout 120 adb wait-for-device
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell input keyevent 82
+          adb install -r PixelWin-arm64.apk
+          adb shell am start -W -n com.winlator.cmod/.LiteActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER
+          sleep 4
+          adb shell uiautomator dump /sdcard/launcher.xml
+          adb exec-out cat /sdcard/launcher.xml > launcher.xml
+          grep -q 'Set up PixelWin Lite' launcher.xml || (head -c 3000 launcher.xml; exit 1)
