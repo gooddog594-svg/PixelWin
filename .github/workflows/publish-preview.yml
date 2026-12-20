@@ -1,0 +1,42 @@
+name: Publish PixelWin 0.1.17 preview
+on:
+  push:
+    branches: [publish-0.1.17-preview]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: PixelWin-arm64
+          github-token: ${{ github.token }}
+          run-id: 50675841298
+      - name: Restore locally signed package and check digest and signing identity
+        run: |
+          sha256sum -c PixelWin-arm64.apk.sha256
+          python3 - <<'PY'
+          import base64,json,pathlib,zlib
+          data=pathlib.Path('PixelWin-arm64.apk').read_bytes()
+          patch=json.loads(zlib.decompress(base64.b64decode(pathlib.Path('preview-signature.patch').read_bytes())))
+          with open('PixelWin-arm64.apk','wb') as apk:
+              for part in patch:
+                  apk.write(base64.b64decode(part) if isinstance(part,str) else data[part[0]:part[0]+part[1]])
+          PY
+          echo '3a477e6fdd1760593ee2e9d36b8478c7abad5a523aa1f31c6f7e0ac2f69b64f2  PixelWin-arm64.apk' > PixelWin-arm64.apk.sha256
+          sha256sum -c PixelWin-arm64.apk.sha256
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs PixelWin-arm64.apk | grep -F 'certificate SHA-256 digest: a0a87b53e721efcf1862fa2ead3dddb3efc1361e0c2eafe7931ec1e65b208d92'
+          python3 tests/package_check.py PixelWin-arm64.apk
+      - name: Release verified APK at source commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.1.17-preview PixelWin-arm64.apk PixelWin-arm64.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target e312c86140aa9ba5a38f9bb3baaf675d359dbb53 --prerelease \
+            --title "PixelWin 0.1.17 preview · Phone optimisation and Steam diagnostics" \
+            --notes "Adds session brightness and keep-awake options, an optional 30 FPS DXVK limit when Android Battery Saver is active at launch, and retains 50 FPS without changing display refresh. Steam starts in its own install directory with normal Wine services, and an opt-in diagnostic launch checks steamui.dll and captures bounded private logs. This targets the reported Steam UI DLL error, but a physical-device fix is not yet confirmed. Build, package checks, signing and Android 17 launcher/setup smoke tests (adapted x86 package without ARM guest libraries) passed. Steam login, gameplay, GPU performance and battery savings remain unverified on a physical Pixel 8a. Same signing identity as 0.1.16. CI: https://github.com/gooddog594-svg/PixelWin/actions/runs/50675841298."
