@@ -102,10 +102,15 @@ public class ContainerManager {
 
     public void createContainerAsync(final JSONObject data, ContentsManager contentsManager, Callback<Container> callback) {
         final Handler handler = new Handler();
-        Executors.newSingleThreadExecutor().execute(() -> {
-            final Container container = createContainer(data, contentsManager);
-            handler.post(() -> callback.call(container));
-        });
+        new Thread(() -> {
+            try {
+                final Container container = createContainer(data, contentsManager);
+                handler.post(() -> callback.call(container));
+            } catch (RuntimeException | LinkageError failure) {
+                Log.e("ContainerManager", "Container creation failed", failure);
+                handler.post(() -> callback.call(null));
+            }
+        }, "PixelWin-create").start();
     }
 
     public void duplicateContainerAsync(Container container, Runnable callback) {
@@ -151,6 +156,10 @@ public class ContainerManager {
 //            }
 
             container.saveData();
+            if (container.getConfigFile().length() == 0) {
+                FileUtils.delete(containerDir);
+                return null;
+            }
             maxContainerId++;
             containers.add(container);
             return container;
@@ -239,7 +248,7 @@ public class ContainerManager {
         return null;
     }
 
-    private void extractCommonDlls(WineInfo wineInfo, String srcName, String dstName, File containerDir, OnExtractFileListener onExtractFileListener) throws JSONException {
+    private void extractCommonDlls(WineInfo wineInfo, String srcName, String dstName, File containerDir, OnExtractFileListener onExtractFileListener) throws JSONException, java.io.IOException {
         File srcDir = new File(wineInfo.path + "/lib/wine/" + srcName);
 
         File[] srcfiles = srcDir.listFiles(file -> file.isFile());
@@ -255,7 +264,7 @@ public class ContainerManager {
                 dstFile = onExtractFileListener.onExtractFile(dstFile, 0);
                 if (dstFile == null) continue;
             }
-            FileUtils.copy(file, dstFile);
+            com.winlator.cmod.core.RuntimeCopy.install(file, dstFile);
         }
     }
 
@@ -278,7 +287,8 @@ public class ContainerManager {
 
                 extractCommonDlls(wineInfo, "i386-windows", "syswow64", containerDir, onExtractFileListener);
             }
-            catch (JSONException e) {
+            catch (JSONException | java.io.IOException e) {
+                Log.e("ContainerManager","Windows library installation failed",e);
                 return false;
             }
         }

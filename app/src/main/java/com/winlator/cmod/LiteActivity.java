@@ -197,7 +197,7 @@ public final class LiteActivity extends AppCompatActivity {
         desktop.setOrientation(LinearLayout.VERTICAL);
         desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(desktop);
-        row("PIXELWIN    /    0.1.15    DEV",12,MINT).setLetterSpacing(.14f);
+        row("PIXELWIN    /    0.1.16    DEV",12,MINT).setLetterSpacing(.14f);
         row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;
@@ -657,7 +657,7 @@ public final class LiteActivity extends AppCompatActivity {
                 .put("dxwrapper","dxvk").put("dxwrapperConfig",applyProfile(Container.DEFAULT_DXWRAPPERCONFIG,1));
             new ContainerManager(this).createContainerAsync(config,cm,c->{
                 if(c!=null)getPreferences(0).edit().putInt("lite",c.id).apply();
-                if(!isDestroyed()){if(c==null)error("Prefix creation failed.");else home();}
+                if(!isDestroyed()){if(c==null)error("Windows files could not be installed. Check free space and retry setup.");else home();}
             });
         }catch(Exception e){error(e.toString());}
     }
