@@ -269,6 +269,18 @@ public final class LiteActivity extends AppCompatActivity {
                 if(installed)launch("steam");
                 else installSteam();
             });
+            action("Use a saved SteamSetup.exe",false,()->new AlertDialog.Builder(this)
+                .setTitle("Choose Valve’s installer")
+                .setMessage("Only the supported Valve installer will pass verification. Steam still needs internet to update. For repairs, back up saves and choose the existing Steam folder.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Choose file",(d,w)->{
+                    try {
+                        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),STEAM_PICK);
+                    } catch(ActivityNotFoundException | SecurityException e){
+                        status.setText("File picker unavailable. Use the Steam download instead.");
+                    }
+                }).show());
             if(installed){
                 action("Installed Steam games",false,this::games);
                 action("Steam troubleshooting",false,()->new AlertDialog.Builder(this)
@@ -279,7 +291,7 @@ public final class LiteActivity extends AppCompatActivity {
                     .setPositiveButton("Diagnostic launch",(d,w)->launch("steam",true)).show());
                 if(new File(getFilesDir(),"last-wine-debug.txt").isFile())
                     action("View last Wine debug log",false,()->{
-                        String[] tail=new String[1];
+                        String[] tail=new String[2];
                         task(()->{
                             try(RandomAccessFile file=new RandomAccessFile(new File(getFilesDir(),"last-wine-debug.txt"),"r")){
                                 long length=file.length();
@@ -287,11 +299,22 @@ public final class LiteActivity extends AppCompatActivity {
                                 file.seek(length-bytes.length);
                                 file.readFully(bytes);
                                 tail[0]=new String(bytes,java.nio.charset.StandardCharsets.UTF_8);
+                                tail[1]=com.winlator.cmod.core.SteamLibrary.diagnosticHint(tail[0]);
                             }
                         },()->{
                             status.setText("Wine log loaded");
                             if(foreground)new AlertDialog.Builder(this).setTitle("Wine log · last 64 KiB")
-                                .setMessage(tail[0].isEmpty()?"No output captured.":tail[0])
+                                .setMessage(tail[1]+"\n\nReview the log for private information before sharing.")
+                                .setNeutralButton("Show log",(d,w)->{
+                                    TextView log=new TextView(this);
+                                    log.setTextIsSelectable(true);
+                                    log.setPadding(dp(16),dp(8),dp(16),dp(8));
+                                    log.setText(tail[0].isEmpty()?"No output captured.":tail[0]);
+                                    ScrollView scroll=new ScrollView(this);
+                                    scroll.addView(log);
+                                    new AlertDialog.Builder(this).setTitle("Wine output").setView(scroll)
+                                        .setPositiveButton("Close",null).show();
+                                })
                                 .setPositiveButton("Close",null).show();
                         });
                     });
@@ -408,13 +431,16 @@ public final class LiteActivity extends AppCompatActivity {
         menu.setOnMenuItemClickListener(item->{if(!busy)tasks[item.getItemId()-1].run();return true;});
         menu.show();
     }
+    private static final int STEAM_PICK=110;
+    private static final long STEAM_BYTES=2380800L;
+    private static final String STEAM_HASH="7d3654531c32d941b8cae81c4137fc542172bfa9635f169cb392f245a0a12bcb";
     private void installSteam(){
-        final long size=2380800L;
+        final long size=STEAM_BYTES;
         File target=drive("SteamSetup.exe");
         File cache=new File(getCacheDir(),"steam-7d365453.exe");
         task(()->Transfer.installer(
             new java.net.URL("https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe"),
-            cache,target,size,"7d3654531c32d941b8cae81c4137fc542172bfa9635f169cb392f245a0a12bcb",
+            cache,target,size,STEAM_HASH,
             bytes->runOnUiThread(()->status.setText(bytes==size?"Preparing Steam setup…":
                 "Steam installer · "+(bytes*100/size)+"%"))),()->{
             if(foreground && !isFinishing()) launch("setup");
@@ -568,6 +594,20 @@ public final class LiteActivity extends AppCompatActivity {
         super.onActivityResult(code,result,data);
         // Android may restore a picker result before the first onResume.
         if(result==RESULT_OK && panel==null) home();
+        if(code==STEAM_PICK && result==RESULT_OK && data!=null && data.getData()!=null){
+            if(lite==null){status.setText("Set up Lite before installing Steam.");return;}
+            File target=drive("SteamSetup.exe");
+            task(()->{
+                try(InputStream in=getContentResolver().openInputStream(data.getData())){
+                    if(in==null)throw new IOException("Cannot read the selected installer.");
+                    Transfer.copy(in,target,STEAM_BYTES,STEAM_HASH,this::progress);
+                }
+            },()->{
+                if(foreground && !isFinishing())launch("setup");
+                else home();
+            });
+            return;
+        }
         if(code==9 && result==RESULT_OK && data!=null && data.getData()!=null){
             setup(data.getData());
             return;

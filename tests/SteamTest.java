@@ -11,6 +11,13 @@ public class SteamTest {
         if(SteamLibrary.directLaunch(target,true,1))throw new AssertionError(target);
     if(!SteamLibrary.directLaunch("game:10",false,1) || SteamLibrary.directLaunch("game:10",true,2))
         throw new AssertionError("game override");
+    String[] logs={"", "No space left on device", "Failed to load SteamUI.dll",
+        "001:err:module:import_dll Library missing", "VK_ERROR_INITIALIZATION_FAILED", "Steam started"};
+    String[] hints={"No output","Storage","Steam reported","Wine reported","A Vulkan","No recognised"};
+    for(int i=0;i<logs.length;i++){
+        String hint=SteamLibrary.diagnosticHint(logs[i]);
+        if(!hint.startsWith(hints[i]))throw new AssertionError(hint);
+    }
     String app="winhandler.exe steam.exe -applaunch 10";
     if(!SteamLibrary.wineCommand(true,"1280x720",app).equals("wine "+app)
        || !SteamLibrary.wineCommand(false,"1280x720",app).equals("wine explorer /desktop=shell,1280x720 "+app))
@@ -55,7 +62,11 @@ public class SteamTest {
         try {SteamLibrary.command(drive.toFile(),"game:20 -bad");throw new AssertionError();}
         catch(IllegalArgumentException expected){}
         if(!SteamLibrary.clientStatus(drive.toFile()).contains("missing or empty"))throw new AssertionError("missing UI");
+        if(SteamLibrary.hasUI(drive.toFile()))throw new AssertionError("missing UI");
+        Files.createFile(steam.resolve("SteamUI.dll"));
+        if(SteamLibrary.hasUI(drive.toFile()))throw new AssertionError("empty UI");
         Files.writeString(steam.resolve("SteamUI.dll"),"test");
+        if(!SteamLibrary.hasUI(drive.toFile()))throw new AssertionError("mixed case UI");
         if(!SteamLibrary.clientStatus(drive.toFile()).contains("present"))throw new AssertionError("present UI");
         if(!SteamLibrary.steamSession("steam") || !SteamLibrary.steamSession("setup") || !SteamLibrary.steamSession("game:20")
             || SteamLibrary.steamSession("desktop") || SteamLibrary.steamSession("game:20 -bad"))throw new AssertionError("service selection");

@@ -2,6 +2,10 @@
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. No Android device was available for testing. Do not rely on the preview for important files or Steam credentials.
 
+## Steam recovery
+
+**Use a saved SteamSetup.exe** checks a local installer against the same pinned Valve hash as the download before replacing the installer. Steam still needs internet for updates. After a diagnostic launch, **View last Wine debug log** summarises common errors locally. Hints may refer to other programs in the session. Choose **Show log** to inspect the last 64 KiB.
+
 ## Quick graphics presets
 
 After setup, choose Low load for a 960×540 guest, 720p output ceiling and 30 FPS DXVK cap with FSR off. Balanced and Detail use a 720p guest with FSR on. All three enable thermal scaling and replace global graphics settings. Individual game overrides still apply. These are experimental targets.

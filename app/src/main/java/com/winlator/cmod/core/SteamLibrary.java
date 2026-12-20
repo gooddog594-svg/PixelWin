@@ -29,6 +29,21 @@ public final class SteamLibrary {
             || (target != null && target.startsWith("game:") && valid(target.substring(5)));
     }
 
+    // Only return fixed messages. The underlying Wine output can contain private paths.
+    public static String diagnosticHint(String log) {
+        if (log == null || log.trim().isEmpty()) return "No output captured. Run a diagnostic launch first.";
+        String lower = log.toLowerCase(Locale.ROOT);
+        if (lower.contains("no space left on device") || lower.contains("disk full"))
+            return "Storage may be full. Free space on the phone and retry the update.";
+        if (lower.contains("failed to load steamui.dll") || lower.contains("could not load steamui.dll"))
+            return "Steam reported a UI loading error. Check the DLL status in Steam troubleshooting. A present file can still have missing dependencies.";
+        if (lower.contains("err:module:import_dll") || lower.contains("status c0000135"))
+            return "Wine reported a library loading error. Check the module lines in the log for the affected program.";
+        if (lower.contains("err:vulkan:") || lower.contains("vk_error_initialization_failed"))
+            return "A Vulkan error was logged. Run Test x64 and Direct3D 11 to check graphics separately.";
+        return "No recognised error in the last 64 KiB. Check whether the Steam window actually opened.";
+    }
+
     public static boolean hasUI(File drive) {
         File exe = client(drive);
         if (exe == null) return false;
