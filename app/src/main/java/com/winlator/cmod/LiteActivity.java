@@ -197,7 +197,7 @@ public final class LiteActivity extends AppCompatActivity {
         desktop.setOrientation(LinearLayout.VERTICAL);
         desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(desktop);
-        row("PIXELWIN    /    0.1.14    DEV",12,MINT).setLetterSpacing(.14f);
+        row("PIXELWIN    /    0.1.15    DEV",12,MINT).setLetterSpacing(.14f);
         row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;
@@ -208,7 +208,7 @@ public final class LiteActivity extends AppCompatActivity {
             row("Run Windows apps locally with Proton 9 ARM64EC, FEX and system Vulkan. No ISO required.",18,Color.WHITE);
             row("Setup reads runtime files from the Winlator Cmod 13.1.1 release on GitHub. Allow 700 MB of data and 5 GB of free space. Keep this screen open.",15,GRAY);
             if(savedId>0)row("Repair checks the runtime and reconnects your saved environment when available.",15,MINT);
-            action(savedId>0?"Repair PixelWin Lite":"Set up PixelWin Lite",true,this::setup);
+            action(savedId>0?"Repair PixelWin Lite":"Set up PixelWin Lite",true,this::setupOptions);
             row("Experimental build. Steam and games are untested. Only run software you trust. Windows programs share this app’s files.",14,GRAY);
         }else{
             if(!getPreferences(0).getBoolean("win10-"+lite.id,false)){
@@ -498,6 +498,10 @@ public final class LiteActivity extends AppCompatActivity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        if(code==9 && result==RESULT_OK && data!=null && data.getData()!=null){
+            setup(data.getData());
+            return;
+        }
         if(code==8 && result==RESULT_OK && data!=null && data.getData()!=null){
             task(()->{
                 try(InputStream in=new FileInputStream(SessionStats.file(this));
@@ -555,10 +559,26 @@ public final class LiteActivity extends AppCompatActivity {
         });
         status.setText("Checking runtime archive…");
     }
-    void setup(){
+    void setupOptions(){
+        File pack=RuntimeStore.file(this);
+        long partial=new File(pack.getPath()+".partial").length();
+        boolean resumable=partial>0 && partial<=RuntimePack.FULL;
+        String info=RuntimePack.installed(pack)?"Saved runtime found. PixelWin will verify it first.":
+            resumable?"Saved download: "+partial/1000000+" MB of 700 MB.":"Download size: 700 MB.";
+        new AlertDialog.Builder(this).setTitle("Lite setup")
+            .setMessage(info+"\nFree space: "+pack.getParentFile().getUsableSpace()/1000000+" MB.\n\nOr choose Winlator-Cmod-v13.1.1.apk from your phone. PixelWin checks the file before using it.")
+            .setPositiveButton(resumable?"Resume":"Continue",(dialog,which)->setup(null))
+            .setNeutralButton("Choose file",(dialog,which)->{
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),9);
+                } catch(ActivityNotFoundException e){error("No file picker available.");}
+            }).setNegativeButton("Cancel",null).show();
+    }
+    void setup(android.net.Uri local){
         task(()->{
             File pack=RuntimeStore.file(this);
-            if(!RuntimePack.verify(pack,RuntimeStore.SHA)){
+            if(local!=null || !RuntimePack.verify(pack,RuntimeStore.SHA)){
                 RuntimeStore.closeArchive();
                 ImageFs image=ImageFs.find(this);
                 boolean archiveOnly=false;
@@ -568,10 +588,18 @@ public final class LiteActivity extends AppCompatActivity {
                         if(c.id==savedId && LiteRecovery.usable(c.getRootDir())){archiveOnly=true;break;}
                     }
                 }
-                long needed=LiteRecovery.requiredSpace(archiveOnly,RuntimePack.FULL,new File(pack.getPath()+".partial").length());
+                long needed=LiteRecovery.requiredSpace(archiveOnly,RuntimePack.FULL,local!=null?0:new File(pack.getPath()+".partial").length());
                 long missing=needed-pack.getParentFile().getUsableSpace();
                 if(missing>0)throw new IOException("Free another "+((missing+999999)/1000000)+" MB and retry.");
-                Transfer.resume(new java.net.URL(RuntimeStore.URL),pack,RuntimePack.FULL,RuntimeStore.SHA,this::runtimeProgress);
+                if(local==null){
+                    Transfer.resume(new java.net.URL(RuntimeStore.URL),pack,RuntimePack.FULL,RuntimeStore.SHA,this::runtimeProgress);
+                }else{
+                    try(InputStream stream=getContentResolver().openInputStream(local)){
+                        if(stream==null)throw new IOException("Cannot read the selected runtime.");
+                        Transfer.copy(stream,pack,RuntimePack.FULL,RuntimeStore.SHA,this::runtimeProgress);
+                    }
+                    new File(pack.getPath()+".partial").delete();
+                }
             }
         },()->{
             busy=true;status.setText("Installing Proton and Linux…");

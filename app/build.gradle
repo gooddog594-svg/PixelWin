@@ -20,8 +20,8 @@ android {
 
         targetSdkVersion 28
 
-        versionCode 35
-        versionName "0.1.14-dev"
+        versionCode 36
+        versionName "0.1.15-dev"
 
         // External native build from Winlator
 
