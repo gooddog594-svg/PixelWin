@@ -77,6 +77,11 @@ public abstract class ProcessHelper {
     public static int exec(String command, String[] envp, File workingDir, Callback<Integer> terminationCallback) {
 
 
+        return exec(command, envp, workingDir, terminationCallback, null);
+    }
+
+    public static int exec(String command, String[] envp, File workingDir,
+                           Callback<Integer> terminationCallback, Callback<String> warning) {
         // Store env vars for future use
         EnvironmentManager.setEnvVars(envp);
 
@@ -95,7 +100,7 @@ public abstract class ProcessHelper {
                 pb.redirectOutput(null_file);
             }
             //java.lang.Process process = Runtime.getRuntime().exec(splitCommand, envp, workingDir);
-            java.lang.Process process = pb.start();
+            java.lang.Process process = LaunchMonitor.start(pb, warning);
 
             // Accessing hidden field
             Log.d("ProcessHelper", "Accessing hidden field to get PID");

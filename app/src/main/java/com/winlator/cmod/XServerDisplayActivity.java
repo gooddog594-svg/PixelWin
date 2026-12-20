@@ -1691,6 +1691,24 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 shortcut
         );
         guestProgramLauncherComponent = bionicLauncher;
+        String pixelTarget = getIntent().getStringExtra("pixelwin");
+        if (com.winlator.cmod.core.SteamLibrary.steamSession(pixelTarget) || "desktop".equals(pixelTarget)) {
+            bionicLauncher.setLaunchWarning(message -> runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing() || closingSession) return;
+                preloaderDialog.close();
+                String advice = getIntent().getBooleanExtra("steam_diagnostics", false)
+                    ? "Check View last Wine debug log in the launcher."
+                    : "Open Steam troubleshooting in the launcher for file checks and diagnostic options.";
+                new android.app.AlertDialog.Builder(this)
+                    .setTitle("Startup problem · " + pixelTarget)
+                    .setMessage(message + "\n\n" + advice + "\n\nIf a window opened, you can keep the session running.")
+                    .setPositiveButton("Return to launcher", (dialog, which) -> {
+                        getSharedPreferences("startup", 0).edit().putBoolean("pauseOnce", true).apply();
+                        exitApp();
+                    })
+                    .setNegativeButton("Stay here", null).show();
+            }));
+        }
         glibcLauncher = null; // We're not using glibc in this case
 
         // Additional container checks and environment configuration

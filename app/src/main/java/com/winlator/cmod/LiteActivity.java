@@ -120,6 +120,12 @@ public final class LiteActivity extends AppCompatActivity {
         return com.winlator.cmod.core.SteamLibrary.client(drive(""))!=null;
     }
     private void startPreferredSession(){
+        SharedPreferences startup=getSharedPreferences("startup",0);
+        if(startup.getBoolean("pauseOnce",false)){
+            startup.edit().remove("pauseOnce").apply();
+            status.setText("Automatic startup paused after a launch problem. Check Steam troubleshooting.");
+            return;
+        }
         int choice=getPreferences(0).getInt("boot",0);
         if(choice!=1 && choice!=2) return;
         if(choice==2){
@@ -304,7 +310,8 @@ public final class LiteActivity extends AppCompatActivity {
                     .setTitle("Steam startup diagnostics")
                     .setMessage(report[0]+"\n\nFile sizes alone cannot confirm Steam works. Some versions omit optional files. Review logs for private details before sharing.")
                     .setNegativeButton("Close",null)
-                    .setPositiveButton("Diagnostic launch",(d,w)->launch("steam",true)).show();
+                    .setPositiveButton(installed?"Diagnostic launch":"Check desktop",
+                            (d,w)->launch(installed?"steam":"desktop",true)).show();
                     });
                 });
                 if(new File(getFilesDir(),"last-wine-debug.txt").isFile())

@@ -53,6 +53,8 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
     private WineInfo wineInfo;
     private String box64Preset = Box86_64Preset.COMPATIBILITY;
     private Callback<Integer> terminationCallback;
+    private Callback<String> launchWarning;
+    public void setLaunchWarning(Callback<String> warning) { launchWarning = warning; }
     private static final Object lock = new Object();
     private boolean wow64Mode = true;
     private final ContentsManager contentsManager;
@@ -406,7 +408,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
                 if (terminationCallback != null)
                     terminationCallback.call(status);
             }
-        });
+        }, launchWarning);
     }
 
     private void addBox64EnvVars(EnvVars envVars, boolean enableLogs) {
