@@ -269,6 +269,8 @@ public final class LiteActivity extends AppCompatActivity {
                 if(installed)launch("steam");
                 else installSteam();
             });
+            if(getPreferences(0).getBoolean("pendingSetup:"+lite.id,false))
+                action("Resume Steam setup",true,this::installSteam);
             action("Use a saved SteamSetup.exe",false,()->new AlertDialog.Builder(this)
                 .setTitle("Choose Valve’s installer")
                 .setMessage("Only the supported Valve installer will pass verification. Steam still needs internet to update. For repairs, back up saves and choose the existing Steam folder.")
@@ -434,6 +436,16 @@ public final class LiteActivity extends AppCompatActivity {
     private static final int STEAM_PICK=110;
     private static final long STEAM_BYTES=2380800L;
     private static final String STEAM_HASH="7d3654531c32d941b8cae81c4137fc542172bfa9635f169cb392f245a0a12bcb";
+    private void steamSetupReady(){
+        String key="pendingSetup:"+lite.id;
+        if(foreground && !isFinishing()){
+            launch("setup");
+            getPreferences(0).edit().remove(key).apply();
+        }else{
+            // Resume through installSteam so the staged file is rechecked.
+            getPreferences(0).edit().putBoolean(key,true).apply();
+        }
+    }
     private void installSteam(){
         final long size=STEAM_BYTES;
         File target=drive("SteamSetup.exe");
@@ -443,8 +455,7 @@ public final class LiteActivity extends AppCompatActivity {
             cache,target,size,STEAM_HASH,
             bytes->runOnUiThread(()->status.setText(bytes==size?"Preparing Steam setup…":
                 "Steam installer · "+(bytes*100/size)+"%"))),()->{
-            if(foreground && !isFinishing()) launch("setup");
-            else home();
+            steamSetupReady();
         });
     }
     void games(){
@@ -484,6 +495,13 @@ public final class LiteActivity extends AppCompatActivity {
             prefs.getInt("sharp:"+id,0));
         Spinner thermal=choice(form,"Thermal scaling",toggleOptions(output.getBoolean("adaptive",false)),
             prefs.getInt("adaptive:"+id,0));
+        Button reset=new Button(this);
+        reset.setText("Use global settings for all options");
+        reset.setOnClickListener(v->{
+            for(Spinner picker:new Spinner[]{fps,resolution,direct,limit,sharp,thermal})
+                picker.setSelection(0);
+        });
+        form.addView(reset);
         Runnable save=()->prefs.edit().putInt(id,fps.getSelectedItemPosition())
             .putInt("size:"+id,resolution.getSelectedItemPosition())
             .putInt("direct:"+id,direct.getSelectedItemPosition())
@@ -603,8 +621,7 @@ public final class LiteActivity extends AppCompatActivity {
                     Transfer.copy(in,target,STEAM_BYTES,STEAM_HASH,this::progress);
                 }
             },()->{
-                if(foreground && !isFinishing())launch("setup");
-                else home();
+                steamSetupReady();
             });
             return;
         }

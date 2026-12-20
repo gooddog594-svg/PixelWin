@@ -1,6 +1,10 @@
-# PixelWin 0.1.17-dev · experimental ARM64 build
+# PixelWin 0.1.18-preview · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. No Android device was available for testing. Do not rely on the preview for important files or Steam credentials.
+
+## Changes in 0.1.18
+
+If Steam setup finishes preparing while PixelWin is in the background, tap **Resume Steam setup** to verify the installer again and open it. In a Steam game profile, choose **Use global settings for all options** and save to clear overrides. Cancel discards unsaved changes.
 
 ## Steam recovery
 
