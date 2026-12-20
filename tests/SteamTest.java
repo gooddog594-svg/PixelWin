@@ -101,6 +101,16 @@ public class SteamTest {
             Files.writeString(exe,"test");
             if(!SteamLibrary.client(drive.toFile()).equals(exe.toFile()))throw new AssertionError(folder);
         }
+        Path stub=Files.createDirectories(drive.resolve("Program Files (x86)/Steam")).resolve("steam.exe");
+        Files.writeString(stub,"unfinished");
+        Path complete=Files.createDirectories(drive.resolve("Games/Steam"));
+        Files.writeString(complete.resolve("Steam.exe"),"working");
+        Files.writeString(complete.resolve("SteamUI.dll"),"ui");
+        if(!SteamLibrary.location(drive.toFile()).equals("C:\\Games\\Steam\\Steam.exe"))
+            throw new AssertionError("Incomplete copy shadowed the client with a UI");
+        Files.delete(complete.resolve("SteamUI.dll"));
+        if(!SteamLibrary.client(drive.toFile()).equals(stub.toFile()) || !SteamLibrary.location(drive.toFile()).contains("Check steamui.dll"))
+            throw new AssertionError("Missing UI hint");
         System.out.println("Five client layouts, extra library, traversal, symlink and launch checks passed");
     } finally {
         try(var paths=Files.walk(test)){

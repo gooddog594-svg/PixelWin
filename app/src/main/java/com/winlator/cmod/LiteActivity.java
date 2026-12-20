@@ -283,6 +283,8 @@ public final class LiteActivity extends AppCompatActivity {
             row("Thermal scaling lowers output down to 720p when hot. Brightness and screen-awake settings apply only inside PixelWin. The optional Battery Saver cap is applied when launching a DXVK session. 50 FPS is a game cap, not a display refresh rate. "+
                 (power.isSustainedPerformanceModeSupported()?"Sustained mode may trade peak speed for steadier play. ":"")+
                 "Battery Saver is controlled in Android settings.",14,GRAY);
+            row(lite.getName()+" · #"+lite.id+"\n"+com.winlator.cmod.core.SteamLibrary.location(drive("")),14,GRAY);
+            action("Find Steam in other environments",false,this::findSteamEnvironments);
             action(installed?"Open Steam":"Install Steam from Valve",true,()->{
                 if(installed)launch("steam");
                 else installSteam();
@@ -669,7 +671,7 @@ public final class LiteActivity extends AppCompatActivity {
         if(!diagnostics && ("steam".equals(target)||target.startsWith("game:"))
                 && !com.winlator.cmod.core.SteamLibrary.hasUI(drive(""))){
             new AlertDialog.Builder(this).setTitle("Steam setup may be incomplete")
-                .setMessage(com.winlator.cmod.core.SteamLibrary.fileReport(drive(""))+"\n\nsteamui.dll is missing or empty. Try starting Steam to finish updating, or rerun setup in the existing folder. Back up local saves first.")
+                .setMessage(com.winlator.cmod.core.SteamLibrary.fileReport(drive(""))+"\n\nsteamui.dll is missing, empty or unreadable. Try starting Steam to finish updating, or rerun setup in the existing folder. Back up local saves first.")
                 .setPositiveButton("Try anyway",(d,w)->startSession(target,false))
                 .setNeutralButton("Run setup",(d,w)->installSteam())
                 .setNegativeButton("Cancel",null).show();
@@ -824,6 +826,46 @@ public final class LiteActivity extends AppCompatActivity {
             else ImageFsInstaller.installIfNeeded(this,this::create);
         });
     }
+    private String environmentLabel(Container c){
+        File root=new File(c.getRootDir(),".wine/drive_c");
+        return c.getName()+" · #"+c.id+(lite!=null && c.id==lite.id?" · Current":"")
+            +"\n"+com.winlator.cmod.core.SteamLibrary.location(root);
+    }
+
+    private void findSteamEnvironments(){
+        java.util.ArrayList<Container> choices=new java.util.ArrayList<>();
+        java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+        task(()->{
+            for(Container c:new ContainerManager(this).getContainers()){
+                if(!LiteRecovery.candidate(c.getRootDir(),c.getWineVersion()))continue;
+                choices.add(c);
+                labels.add(environmentLabel(c));
+            }
+        },()->{
+            status.setText("Checked "+choices.size()+" compatible Windows environments.");
+            if(!foreground || isFinishing() || choices.isEmpty())return;
+            new AlertDialog.Builder(this).setTitle("Windows environments")
+                .setItems(labels.toArray(new String[0]),(d,index)->{
+                    Container selected=choices.get(index);
+                    if(selected.id==lite.id)return;
+                    new AlertDialog.Builder(this).setTitle("Switch Windows environment?")
+                        .setMessage(labels.get(index)+"\n\nThis changes the C: drive used by PixelWin and game shortcuts. Your files stay in place. Automatic startup will be set to Launcher.")
+                        .setNegativeButton("Cancel",null)
+                        .setPositiveButton("Switch",(dialog,which)->{
+                            if(!LiteRecovery.candidate(selected.getRootDir(),selected.getWineVersion())){
+                                status.setText("Environment unavailable. Scan again.");
+                                return;
+                            }
+                            getPreferences(0).edit().putInt("lite",selected.id).putInt("boot",0)
+                                .putBoolean("win10-"+selected.id,true).putBoolean("display013",true).apply();
+                            home();
+                            status.setText(lite!=null && lite.id==selected.id?"Using "+selected.getName():"Environment unavailable.");
+                        }).show();
+                }).setNegativeButton("Close",null).show();
+        });
+        status.setText("Checking Steam locations…");
+    }
+
     void create(){
         if(isDestroyed())return;
         String problem=runtimeProblem();
@@ -843,7 +885,7 @@ public final class LiteActivity extends AppCompatActivity {
         String[] labels=new String[choices.size()];
         for(int i=0;i<labels.length;i++){
             Container c=choices.get(i);
-            labels[i]=c.getName()+" · #"+c.id;
+            labels[i]=environmentLabel(c);
         }
         AlertDialog.Builder dialog=new AlertDialog.Builder(this)
             .setTitle("Recover PixelWin Lite")

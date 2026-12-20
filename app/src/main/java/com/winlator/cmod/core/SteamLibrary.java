@@ -27,14 +27,30 @@ public final class SteamLibrary {
         return report.append("\n\nSteamSetup.exe is the installer. Finish setup in one of these folders on the Lite C: drive.").toString();
     }
 
+    private static boolean readable(File file) {
+        return file.isFile() && file.length() > 0 && file.canRead();
+    }
+
+    public static String location(File drive) {
+        File exe = client(drive);
+        if (exe == null) return "Steam.exe not found in checked folders";
+        String path = drive.toPath().relativize(exe.toPath()).toString().replace('/', '\\');
+        return "C:\\" + path + (readable(child(exe.getParentFile(), "steamui.dll"))
+            ? "" : " · Check steamui.dll");
+    }
+
     public static File client(File drive) {
+        File fallback = null;
         for (String path : CLIENTS) {
             File dir = drive;
             for (String part : path.split("/")) dir = child(dir, part);
             File exe = child(dir, "steam.exe");
-            if (exe.isFile() && exe.length() > 0 && exe.canRead()) return exe;
+            if (!readable(exe)) continue;
+            if (readable(child(dir, "steamui.dll"))) return exe;
+            if (fallback == null) fallback = exe;
         }
-        return null;
+        // Keep a bootstrap-only client available so Steam can finish its update.
+        return fallback;
     }
 
     public static boolean steamSession(String target) {
@@ -79,6 +95,7 @@ public final class SteamLibrary {
             report.append("\n").append(name).append("  ·  ");
             if (!f.isFile()) report.append("missing");
             else if (f.length() == 0) report.append("empty");
+            else if (!f.canRead()) report.append("unreadable");
             else report.append(f.length()).append(" bytes");
         }
         return report.toString();
@@ -88,7 +105,7 @@ public final class SteamLibrary {
         File exe = client(drive);
         if (exe == null) return false;
         File ui = child(exe.getParentFile(), "steamui.dll");
-        return ui.isFile() && ui.length() > 0;
+        return readable(ui);
     }
 
     // Steam needs its own working directory, not Wine's system32 or the desktop.
@@ -96,7 +113,8 @@ public final class SteamLibrary {
         File exe = client(drive);
         if (exe == null) return "Steam executable missing.";
         File ui = child(exe.getParentFile(), "steamui.dll");
-        if (!ui.isFile() || ui.length() == 0)
+        if (ui.isFile() && ui.length() > 0 && !ui.canRead()) return "steamui.dll is unreadable.";
+        if (!readable(ui))
             return "steamui.dll is missing or empty. Run Steam setup again in the same folder.";
         return "steamui.dll is present (" + ui.length() + " bytes). If it fails to load, check Wine DLL diagnostics.";
     }
