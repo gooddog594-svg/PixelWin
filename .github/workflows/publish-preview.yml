@@ -1,0 +1,42 @@
+name: Publish PixelWin 0.1.16 preview
+on:
+  push:
+    branches: [publish-0.1.16-preview]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: PixelWin-arm64
+          github-token: ${{ github.token }}
+          run-id: 50673534042
+      - name: Restore locally signed package and check digest and signing identity
+        run: |
+          sha256sum -c PixelWin-arm64.apk.sha256
+          python3 - <<'PY'
+          import base64,json,pathlib,zlib
+          data=pathlib.Path('PixelWin-arm64.apk').read_bytes()
+          patch=json.loads(zlib.decompress(base64.b64decode(pathlib.Path('preview-signature.patch').read_bytes())))
+          with open('PixelWin-arm64.apk','wb') as apk:
+              for part in patch:
+                  apk.write(base64.b64decode(part) if isinstance(part,str) else data[part[0]:part[0]+part[1]])
+          PY
+          echo 'bf6d8eaf9f67a08b0b4f2e9d252a3756ad3129894cb97ff2637c27de60392c65  PixelWin-arm64.apk' > PixelWin-arm64.apk.sha256
+          sha256sum -c PixelWin-arm64.apk.sha256
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs PixelWin-arm64.apk | grep -F 'certificate SHA-256 digest: a0a87b53e721efcf1862fa2ead3dddb3efc1361e0c2eafe7931ec1e65b208d92'
+          python3 tests/package_check.py PixelWin-arm64.apk
+      - name: Release verified APK at source commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.1.16-preview PixelWin-arm64.apk PixelWin-arm64.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target c8ff20433974baee079e2902ae0c1609ec353439 --prerelease \
+            --title "PixelWin 0.1.16 preview · Android 17 startup and runtime import" \
+            --notes "Android 14+ ARM64 preview. Fixes an Android 17 startup crash caused by an unused DocumentsProvider, improves launcher startup isolation and local runtime import, and makes runtime file copying more reliable. Retains the existing preview signing certificate for in-place updates. CI build and package checks passed; Android 17 launcher/setup smoke tests passed on an x86 emulator with an adapted test package. The ARM64 release APK was built and signature-verified, but actual Wine/Proton startup, Steam login, hardware-accelerated gaming and FPS/battery measurements on a physical Pixel 8a remain unverified. This is not a complete Windows emulator. Back up environments before upgrading. CI: https://github.com/gooddog594-svg/PixelWin/actions/runs/50673534042."
