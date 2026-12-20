@@ -26,7 +26,7 @@ public final class LiteActivity extends AppCompatActivity {
         "Low power","Smooth","High frame rate","High frame rate","High frame rate"};
     static final String GAME_SIZE="1280x720";
 
-    static final int MINT=0xff63bbff, GRAY=0xffbac6d1, BG=0xff171717;
+    static final int MINT=0xff63bbff, GRAY=0xffbac6d1, BG=0xff101722;
     LinearLayout panel;
     TextView status;
     Container lite;
@@ -47,11 +47,13 @@ public final class LiteActivity extends AppCompatActivity {
     void action(String label,boolean primary,Runnable r){
         TextView t=row(label,16,Color.WHITE);
         GradientDrawable shape=new GradientDrawable();
-        shape.setColor(primary?0xff0067b8:0xff303030);
+        shape.setColor(primary?0xff185cab:0xff233144);
+        shape.setCornerRadius(dp(14));
+        if(primary)t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setBackground(new android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(0x55ffffff),shape,null));
         t.setPadding(dp(16),dp(13),dp(16),dp(13));
-        ((LinearLayout.LayoutParams)t.getLayoutParams()).topMargin=dp(3);
+        ((LinearLayout.LayoutParams)t.getLayoutParams()).topMargin=dp(7);
         t.setFocusable(true);t.setMinHeight(dp(48));
         t.setOnClickListener(v->{if(!busy)r.run();});
     }
@@ -213,7 +215,7 @@ public final class LiteActivity extends AppCompatActivity {
         desktop.setOrientation(LinearLayout.VERTICAL);
         desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(desktop);
-        row("PIXELWIN    /    0.1.16    DEV",12,MINT).setLetterSpacing(.14f);
+        row("PIXELWIN    /    "+getString(R.string.pixelwin_version),12,MINT).setLetterSpacing(.14f);
         row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;
@@ -246,6 +248,18 @@ public final class LiteActivity extends AppCompatActivity {
             action("Boot Windows 10-style desktop",true,()->launch("desktop"));
             action("On startup   ·   "+(boot==1?"Desktop":boot==2 && installed?"Steam":"Launcher"),false,this::launcherOptions);
             PowerManager power=getSystemService(PowerManager.class);
+            action("Quick graphics presets",false,()->new AlertDialog.Builder(this)
+                .setTitle("Global graphics · choose a preset")
+                .setItems(new String[]{"Low load · 960×540 → 720p · 30 FPS","Balanced · 1280×720 → 900p · 40 FPS",
+                    "Detail · 1280×720 → 1080p · 60 FPS"},(dialog,i)->{
+                    lite.setScreenSize(i==0?"960x540":GAME_SIZE);
+                    lite.setDXWrapperConfig(applyProfile(lite.getDXWrapperConfig(),i));
+                    lite.saveData();
+                    getSharedPreferences("output",0).edit().putInt("ceiling",new int[]{720,900,1080}[i])
+                        .putBoolean("adaptive",true).putBoolean("sharp",i!=0).apply();
+                    home();
+                    status.setText("Thermal scaling on · FSR "+(i==0?"off":"on")+" · Game overrides still apply");
+                }).setNegativeButton("Cancel",null).show());
             action("Phone optimisation",false,this::phoneOptions);
             action("Android Battery Saver   ·   "+(power.isPowerSaveMode()?"On":"Off")+"   ›",false,this::batterySettings);
             row("Thermal scaling lowers output down to 720p when hot. Brightness and screen-awake settings apply only inside PixelWin. The optional Battery Saver cap is applied when launching a DXVK session. 50 FPS is a game cap, not a display refresh rate. "+
@@ -264,18 +278,23 @@ public final class LiteActivity extends AppCompatActivity {
                     .setNegativeButton("Close",null)
                     .setPositiveButton("Diagnostic launch",(d,w)->launch("steam",true)).show());
                 if(new File(getFilesDir(),"last-wine-debug.txt").isFile())
-                    action("View last Wine debug log",false,()->task(()->{},()->{
-                        try {
-                            String log=new String(java.nio.file.Files.readAllBytes(new File(getFilesDir(),"last-wine-debug.txt").toPath()),java.nio.charset.StandardCharsets.UTF_8);
-                            TextView details=new TextView(this);
-                            details.setTextIsSelectable(true);
-                            details.setText(log.isEmpty()?"No Wine debug output captured.":log);
-                            ScrollView scroll=new ScrollView(this);
-                            scroll.addView(details);
-                            new AlertDialog.Builder(this).setTitle("Wine debug log · review before sharing")
-                                .setView(scroll).setPositiveButton("Close",null).show();
-                        } catch(IOException e){error(e.toString());}
-                    }));
+                    action("View last Wine debug log",false,()->{
+                        String[] tail=new String[1];
+                        task(()->{
+                            try(RandomAccessFile file=new RandomAccessFile(new File(getFilesDir(),"last-wine-debug.txt"),"r")){
+                                long length=file.length();
+                                byte[] bytes=new byte[(int)Math.min(length,65536)];
+                                file.seek(length-bytes.length);
+                                file.readFully(bytes);
+                                tail[0]=new String(bytes,java.nio.charset.StandardCharsets.UTF_8);
+                            }
+                        },()->{
+                            status.setText("Wine log loaded");
+                            if(foreground)new AlertDialog.Builder(this).setTitle("Wine log · last 64 KiB")
+                                .setMessage(tail[0].isEmpty()?"No output captured.":tail[0])
+                                .setPositiveButton("Close",null).show();
+                        });
+                    });
                 action("Run Steam setup again",false,()->new AlertDialog.Builder(this)
                     .setTitle("Run Valve’s installer again?")
                     .setMessage("Use this if Steam setup was interrupted. Choose your existing Steam folder in the installer. Back up local saves first.")
@@ -514,6 +533,19 @@ public final class LiteActivity extends AppCompatActivity {
             error("Steam was moved or removed. Check its installation.");
             return;
         }
+        if(!foreground || isFinishing() || isDestroyed())return;
+        if(!diagnostics && ("steam".equals(target)||target.startsWith("game:"))
+                && !com.winlator.cmod.core.SteamLibrary.hasUI(drive(""))){
+            new AlertDialog.Builder(this).setTitle("Steam setup may be incomplete")
+                .setMessage("steamui.dll is missing or empty. Try starting Steam to finish updating, or rerun setup in the existing folder. Back up local saves first.")
+                .setPositiveButton("Try anyway",(d,w)->startSession(target,false))
+                .setNeutralButton("Run setup",(d,w)->installSteam())
+                .setNegativeButton("Cancel",null).show();
+            return;
+        }
+        startSession(target,diagnostics);
+    }
+    private void startSession(String target,boolean diagnostics){
         startActivity(new Intent(this,XServerDisplayActivity.class).putExtra("container_id",lite.id).putExtra("pixelwin",target).putExtra("steam_diagnostics",diagnostics));
     }
     private static String profileLabel(int i){
@@ -534,6 +566,8 @@ public final class LiteActivity extends AppCompatActivity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        // Android may restore a picker result before the first onResume.
+        if(result==RESULT_OK && panel==null) home();
         if(code==9 && result==RESULT_OK && data!=null && data.getData()!=null){
             setup(data.getData());
             return;

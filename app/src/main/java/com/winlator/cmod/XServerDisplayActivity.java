@@ -326,6 +326,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         ControllerManager.getInstance().init(this);
 
         setupAudioDeviceListener();
+        getSystemService(android.hardware.input.InputManager.class).registerInputDeviceListener(gamepads, routeHandler);
 
 
 
@@ -1004,7 +1005,25 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         editor.apply();
     }
 
+    private final Handler routeHandler = new Handler(Looper.getMainLooper());
+    private final Runnable refreshAudio = () -> {
+        if (audioDeviceCallback == null || environment == null || isDestroyed()) return;
+        ALSAServerComponent alsa = environment.getComponent(ALSAServerComponent.class);
+        if (alsa != null) alsa.notifyAudioDeviceChanged();
+    };
+    private final android.hardware.input.InputManager.InputDeviceListener gamepads =
+            new android.hardware.input.InputManager.InputDeviceListener() {
+        public void onInputDeviceAdded(int id) { refresh(); }
+        public void onInputDeviceRemoved(int id) { refresh(); }
+        public void onInputDeviceChanged(int id) { refresh(); }
+        private void refresh() {
+            if (!isDestroyed()) ControllerManager.getInstance().scanForDevices();
+        }
+    };
+
     private void releaseAudioCallback() {
+        getSystemService(android.hardware.input.InputManager.class).unregisterInputDeviceListener(gamepads);
+        routeHandler.removeCallbacks(refreshAudio);
         if (audioManager != null && audioDeviceCallback != null) {
             audioManager.unregisterAudioDeviceCallback(audioDeviceCallback);
             audioDeviceCallback = null;
@@ -2871,24 +2890,14 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         audioDeviceCallback = new AudioDeviceCallback() {
             @Override
             public void onAudioDevicesAdded(AudioDeviceInfo[] addedDevices) {
-                if (environment != null) {
-                    ALSAServerComponent alsaComponent = environment.getComponent(ALSAServerComponent.class);
-                    if (alsaComponent != null) {
-                        Log.d("AudioDeviceCallback", "Audio device added. Triggering rebuild.");
-                        alsaComponent.notifyAudioDeviceChanged();
-                    }
-                }
+                routeHandler.removeCallbacks(refreshAudio);
+                routeHandler.postDelayed(refreshAudio, 180);
             }
 
             @Override
             public void onAudioDevicesRemoved(AudioDeviceInfo[] removedDevices) {
-                if (environment != null) {
-                    ALSAServerComponent alsaComponent = environment.getComponent(ALSAServerComponent.class);
-                    if (alsaComponent != null) {
-                        Log.d("AudioDeviceCallback", "Audio device removed. Triggering rebuild.");
-                        alsaComponent.notifyAudioDeviceChanged();
-                    }
-                }
+                routeHandler.removeCallbacks(refreshAudio);
+                routeHandler.postDelayed(refreshAudio, 180);
             }
         };
 

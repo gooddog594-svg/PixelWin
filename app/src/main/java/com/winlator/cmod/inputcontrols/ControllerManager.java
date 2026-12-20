@@ -38,7 +38,7 @@ public class ControllerManager {
     private InputManager inputManager;
 
     // This list will hold all physical game controllers detected by Android.
-    private final List<InputDevice> detectedDevices = new ArrayList<>();
+    private volatile List<InputDevice> detectedDevices = java.util.Collections.emptyList();
 
     // This maps a player slot (0-3) to the unique identifier of the physical device.
     // e.g., key=0, value="vendor_123_product_456"
@@ -75,17 +75,18 @@ public class ControllerManager {
     /**
      * Scans for all physically connected game controllers and updates the internal list.
      */
-    public void scanForDevices() {
-        detectedDevices.clear();
+    public synchronized void scanForDevices() {
+        List<InputDevice> snapshot = new ArrayList<>();
         int[] deviceIds = inputManager.getInputDeviceIds();
         for (int deviceId : deviceIds) {
             InputDevice device = inputManager.getInputDevice(deviceId);
             if (device != null
                     && !device.isVirtual()
                     && isGameController(device)) {
-                detectedDevices.add(device);
+                snapshot.add(device);
             }
         }
+        detectedDevices = snapshot;
     }
 
     /**
@@ -235,7 +236,7 @@ public class ControllerManager {
      * Returns the list of all detected physical game controllers.
      */
     public List<InputDevice> getDetectedDevices() {
-        return detectedDevices;
+        return new ArrayList<>(detectedDevices);
     }
 
     /**

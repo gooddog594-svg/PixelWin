@@ -29,6 +29,13 @@ public final class SteamLibrary {
             || (target != null && target.startsWith("game:") && valid(target.substring(5)));
     }
 
+    public static boolean hasUI(File drive) {
+        File exe = client(drive);
+        if (exe == null) return false;
+        File ui = child(exe.getParentFile(), "steamui.dll");
+        return ui.isFile() && ui.length() > 0;
+    }
+
     // Steam needs its own working directory, not Wine's system32 or the desktop.
     public static String clientStatus(File drive) {
         File exe = client(drive);

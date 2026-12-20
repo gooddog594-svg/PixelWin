@@ -1,6 +1,10 @@
-# PixelWin 0.1.6 · experimental ARM64 build
+# PixelWin 0.1.17-dev · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. No Android device was available for testing. Do not rely on the preview for important files or Steam credentials.
+
+## Quick graphics presets
+
+After setup, choose Low load for a 960×540 guest, 720p output ceiling and 30 FPS DXVK cap with FSR off. Balanced and Detail use a 720p guest with FSR on. All three enable thermal scaling and replace global graphics settings. Individual game overrides still apply. These are experimental targets.
 
 ## Changes in 0.1.6
 
@@ -19,7 +23,7 @@ Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. N
 
 ## Implementation
 
-Lite selects the Bionic Linux userspace, Proton 9 ARM64EC, FEXCore 2507, DXVK 1.10.1 and system Vulkan wrapper. The Cmod engine also has Box64 and x86-64 Proton paths. All four presets use 1280×720. DXVK frame limits are 30, 40, 60 and uncapped. These are requested limits. No measured frame rates are claimed. Android manages CPU scheduling and thermal protection.
+Lite selects the Bionic Linux userspace, Proton 9 ARM64EC, FEXCore 2507, DXVK 1.10.1 and system Vulkan wrapper. The Cmod engine also has Box64 and x86-64 Proton paths. DXVK frame limits can also be selected individually. These are requested limits. No measured frame rates are claimed. Android manages CPU scheduling and thermal protection.
 
 The compatibility runtime is downloaded at first setup. Custom ISO boot, QEMU, snapshots, automatic component upgrades, in-game adaptive resolution, device-verified FSR, automatic Steam game configuration and native Minecraft Java integration are absent. Upstream management screens are experimental. External file operations may fail because broad storage access has been removed. Android launcher shortcuts and optional legacy features are unverified.
 
@@ -44,7 +48,7 @@ APK=app/build/outputs/apk/debug/app-debug.apk
 python3 tests/package_check.py "$APK"
 ```
 
-For optional upstream validation, pass a local SteamSetup.exe path to TransferTest and run `python3 tests/runtime.py /path/to/Winlator-Cmod-v13.1.1.apk` with zstd installed. These checks inspect files only. The Actions workflow builds on push, pull request or manual dispatch and caches Gradle dependencies. CI has not run remotely.
+For optional upstream validation, pass a local SteamSetup.exe path to TransferTest and run `python3 tests/runtime.py /path/to/Winlator-Cmod-v13.1.1.apk` with zstd installed. These checks inspect files only. The Actions workflow builds on push, pull request or manual dispatch and caches Gradle dependencies. 
 
 The minimum API is 34. The inherited target API 28 permits guest execution from private storage and may cause Android compatibility warnings. The Google Play expiry lint rule is excluded for this sideload-only build. Do not publish to Play. See THIRD_PARTY.md for binary provenance and review needed before redistribution.
 
