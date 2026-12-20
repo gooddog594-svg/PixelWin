@@ -269,6 +269,19 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
 
+    private final SharedPreferences.OnSharedPreferenceChangeListener gyroPreference = (prefs, key) -> {
+        if (key == null || "gyro_enabled".equals(key)) refreshGyro();
+    };
+
+    private void refreshGyro() {
+        if (gyroSensor == null) return;
+        if (preferences.getBoolean("gyro_enabled", false)) {
+            sensorManager.registerListener(gyroListener, gyroSensor, SensorManager.SENSOR_DELAY_GAME);
+        } else {
+            sensorManager.unregisterListener(gyroListener);
+        }
+    }
+
     private final SensorEventListener gyroListener = new SensorEventListener() {
         @Override
         public void onSensorChanged(SensorEvent event) {
@@ -335,18 +348,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
         gyroSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
 
-        boolean gyroEnabled = preferences.getBoolean("gyro_enabled", false);
-
-        if (gyroEnabled) {
-            // Register the sensor event listener
-            sensorManager.registerListener(gyroListener, gyroSensor, SensorManager.SENSOR_DELAY_GAME);
-        }
-
-
-
-        // Record the start time
-        startTime = System.currentTimeMillis();
-
         // Initialize handler for periodic saving
         handler = new Handler(Looper.getMainLooper());
         savePlaytimeRunnable = new Runnable() {
@@ -356,7 +357,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 handler.postDelayed(this, SAVE_INTERVAL_MS);
             }
         };
-        handler.postDelayed(savePlaytimeRunnable, SAVE_INTERVAL_MS);
+
 
 
         // Handler and Runnable to manage timeout for hiding controls
@@ -480,6 +481,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
 
         // Increment play count at the start of a session
+        if (shortcutName == null || shortcutName.isEmpty()) {
+            String target = getIntent().getStringExtra("pixelwin");
+            shortcutName = "pixelwin:" + (target == null ? "desktop" : target);
+        }
         incrementPlayCount();
 
         // Log the final container_id
@@ -610,11 +615,14 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         xServer.windowManager.addOnWindowModificationListener(new WindowManager.OnWindowModificationListener() {
             @Override
             public void onUpdateWindowContent(Window window) {
-                if (window.isApplicationWindow()) stats.updates.incrementAndGet();
-                if (!winStarted[0] && window.isApplicationWindow()) {
-                    xServerView.getRenderer().setCursorVisible(true);
-                    preloaderDialog.closeOnUiThread();
-                    winStarted[0] = true;
+                java.util.concurrent.atomic.AtomicLong counter = stats.updates;
+                if ((!winStarted[0] || counter != null) && window.isApplicationWindow()) {
+                    if (counter != null) counter.incrementAndGet();
+                    if (!winStarted[0]) {
+                        xServerView.getRenderer().setCursorVisible(true);
+                        preloaderDialog.closeOnUiThread();
+                        winStarted[0] = true;
+                    }
                 }
 
                 if (frameRatingWindowId == window.id) frameRating.update();
@@ -894,12 +902,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public void onResume() {
         super.onResume();
         stats.start(this);
-        boolean gyroEnabled = preferences.getBoolean("gyro_enabled", true);
-
-        if (gyroEnabled) {
-            // Re-register the sensor listener when the activity is resumed
-            sensorManager.registerListener(gyroListener, gyroSensor, SensorManager.SENSOR_DELAY_GAME);
-        }
+        preferences.registerOnSharedPreferenceChangeListener(gyroPreference);
+        refreshGyro();
 
         if (environment != null) {
             xServerView.onResume();
@@ -911,7 +915,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 alsaComponent.notifyAudioDeviceChanged();
             }
         }
-        startTime = System.currentTimeMillis();
+        startTime = android.os.SystemClock.elapsedRealtime();
         handler.postDelayed(savePlaytimeRunnable, SAVE_INTERVAL_MS);
         ProcessHelper.resumeAllWineProcesses();
     }
@@ -920,12 +924,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public void onPause() {
         super.onPause();
         stats.stop();
-        boolean gyroEnabled = preferences.getBoolean("gyro_enabled", true);
-
-        if (gyroEnabled) {
-            // Unregister the sensor listener when the activity is paused
-            sensorManager.unregisterListener(gyroListener);
-        }
+        preferences.unregisterOnSharedPreferenceChangeListener(gyroPreference);
+        sensorManager.unregisterListener(gyroListener);
 
         // Check if we are entering Picture-in-Picture mode
         if (!isInPictureInPictureMode()) {
@@ -936,20 +936,15 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             }
         }
 
-        savePlaytimeData();
-        handler.removeCallbacks(savePlaytimeRunnable);
+        stopPlaytime();
         ProcessHelper.pauseAllWineProcesses();
     }
 
 
     private void savePlaytimeData() {
-        long endTime = System.currentTimeMillis();
+        if (startTime == 0 || playtimePrefs == null) return;
+        long endTime = android.os.SystemClock.elapsedRealtime();
         long playtime = endTime - startTime;
-
-        // Ensure that playtime is not negative
-        if (playtime < 0) {
-            playtime = 0;
-        }
 
         SharedPreferences.Editor editor = playtimePrefs.edit();
         String playtimeKey = shortcutName + "_playtime";
@@ -959,10 +954,14 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         editor.putLong(playtimeKey, totalPlaytime);
         editor.apply();
 
-        // Reset startTime to the current time for the next interval
-        startTime = System.currentTimeMillis();
+        startTime = endTime;
     }
 
+    private void stopPlaytime() {
+        handler.removeCallbacks(savePlaytimeRunnable);
+        savePlaytimeData();
+        startTime = 0;
+    }
 
     private void incrementPlayCount() {
         SharedPreferences.Editor editor = playtimePrefs.edit();
@@ -979,6 +978,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     public void exitApp() {
 
+        stopPlaytime();
         preloaderDialog.show(R.string.closing_app);
 
 
@@ -991,10 +991,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 audioManager.unregisterAudioDeviceCallback(audioDeviceCallback);
             }
 
-            savePlaytimeData();
-            handler.removeCallbacks(savePlaytimeRunnable);
 
-            if (midiHandler != null) midiHandler.stop();
+
             if (sensorManager != null) sensorManager.unregisterListener(gyroListener);
             if (environment != null) environment.stopEnvironmentComponents();
             if (midiHandler != null) midiHandler.stop();
@@ -1014,8 +1012,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     @Override
     protected void onStop() {
         super.onStop();
-        savePlaytimeData();
-        handler.removeCallbacks(savePlaytimeRunnable);
+        stopPlaytime();
 
 
 

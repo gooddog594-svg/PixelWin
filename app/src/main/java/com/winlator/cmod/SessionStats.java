@@ -8,14 +8,15 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /** Local, opt-in samples. X11 window updates are not presented frames. */
 final class SessionStats {
-    final AtomicLong updates=new AtomicLong();
+    volatile AtomicLong updates;
     private ScheduledExecutorService worker;
     static File file(Context c){return new File(c.getNoBackupFilesDir(),"session.csv");}
     void start(Context c){
         if(worker!=null||!c.getSharedPreferences("metrics",0).getBoolean("enabled",false))return;
         Context app=c.getApplicationContext();
         long start=SystemClock.elapsedRealtime();
-        updates.set(0);
+        AtomicLong counter = new AtomicLong();
+        updates = counter;
         worker=Executors.newSingleThreadScheduledExecutor();
         worker.scheduleWithFixedDelay(()->{
             File log=file(app);
@@ -29,10 +30,10 @@ final class SessionStats {
                     if(!append)out.println("resume_elapsed_ms,sample_elapsed_ms,host_pss_kib,host_cumulative_cpu_ms,thermal_status,battery_tenths_c,charge_uah,application_window_updates");
                     out.println(start+","+SystemClock.elapsedRealtime()+","+Debug.getPss()+","+android.os.Process.getElapsedCpuTime()+","+
                         app.getSystemService(PowerManager.class).getCurrentThermalStatus()+","+(temp==-1?"":temp)+","+
-                        (charge==Integer.MIN_VALUE?"":charge)+","+updates.getAndSet(0));
+                        (charge==Integer.MIN_VALUE?"":charge)+","+counter.getAndSet(0));
                 }
             }catch(IOException|RuntimeException e){android.util.Log.w("PixelWin","Sample skipped",e);}
         },0,5,TimeUnit.SECONDS);
     }
-    void stop(){if(worker!=null){worker.shutdownNow();worker=null;}}
+    void stop(){updates=null;if(worker!=null){worker.shutdownNow();worker=null;}}
 }
