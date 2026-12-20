@@ -185,6 +185,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private String ddrawrapper = Container.DEFAULT_DDRAWRAPPER;
     private KeyValueSet dxwrapperConfig;
     private String startupSelection;
+    private boolean directLaunch;
     private WineInfo wineInfo;
     private final EnvVars envVars = new EnvVars();
     private boolean firstTimeBoot = false;
@@ -556,6 +557,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         String dxwrapperConfig = container.getDXWrapperConfig();
         screenSize = container.getScreenSize();
         String selected=getIntent().getStringExtra("pixelwin");
+        int directOverride=selected!=null && selected.startsWith("game:")
+                ? getSharedPreferences("profiles",0).getInt("direct:"+selected.substring(5),0) : 0;
+        directLaunch=shortcut==null && com.winlator.cmod.core.SteamLibrary.directLaunch(
+                selected,getSharedPreferences("output",0).getBoolean("direct",false),directOverride);
         if(selected!=null && selected.startsWith("game:")){
             SharedPreferences profiles=getSharedPreferences("profiles",0);
             String gameId=selected.substring(5);
@@ -1587,7 +1592,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             containerDataChanged = true;
         }
 
-        WineStartMenuCreator.create(this, container);
+        if (!directLaunch) WineStartMenuCreator.create(this, container);
         WineUtils.createDosdevicesSymlinks(container);
 
         if (shortcut != null)
@@ -1650,10 +1655,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             bionicLauncher.setWineInfo(this.wineInfo);
             boolean wow64Mode = container.isWoW64Mode();
             // Construct the guest executable command
-            String guestExecutable = "wine explorer /desktop=shell," + xServer.screenInfo + " " + getWineStartCommand();
-            // (Alternatively: "wine wineboot -u" or anything else you want)
-
-//            Log.d("Winetricks", "Guest executable: " + guestExecutable);
+            String guestExecutable = com.winlator.cmod.core.SteamLibrary.wineCommand(
+                    directLaunch, xServer.screenInfo.toString(), getWineStartCommand());
 
             // Set up the guest program parameters
             guestProgramLauncherComponent.setWoW64Mode(wow64Mode);
@@ -1764,6 +1767,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         envVars.put("BOX64_RCFILE", file.getAbsolutePath());
 
         // Pass final envVars to the launcher
+        if (directLaunch) {
+            envVars.put("WINEDLLOVERRIDES", com.winlator.cmod.core.SteamLibrary.skipMenuBuilder(
+                    envVars.get("WINEDLLOVERRIDES")));
+        }
         guestProgramLauncherComponent.setEnvVars(envVars);
         guestProgramLauncherComponent.setTerminationCallback((status) -> finish());
 

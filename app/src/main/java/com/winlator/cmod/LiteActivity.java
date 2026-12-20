@@ -207,6 +207,12 @@ public final class LiteActivity extends AppCompatActivity {
             action("Game shortcuts",false,()->manager(R.id.main_menu_shortcuts));
             row("CONFIGURE",13,MINT).setLetterSpacing(.12f);
             SharedPreferences graphics=getSharedPreferences("output",0);
+            boolean direct=graphics.getBoolean("direct",false);
+            action("Lightweight launch · "+(direct?"On":"Off"),false,()->{
+                graphics.edit().putBoolean("direct",!direct).apply();
+                home();
+            });
+            row("Experimental. Skips the virtual desktop launcher and menu setup for Steam, games, imported apps and the graphics test. Turn off if a window closes early or input fails.",14,GRAY);
             action("Output limit · "+ceiling+"p",false,()->{
                 int[] limits={720,900,1080};
                 String[] labels={"720p · Lowest GPU load","900p · Balanced","1080p · Full detail"};
@@ -321,6 +327,8 @@ public final class LiteActivity extends AppCompatActivity {
         System.arraycopy(sizes,0,resolutionOptions,1,sizes.length);
         Spinner resolution=choice(form,"Render resolution",resolutionOptions,prefs.getInt("size:"+id,0));
         SharedPreferences output=getSharedPreferences("output",0);
+        Spinner direct=choice(form,"Lightweight launch",toggleOptions(output.getBoolean("direct",false)),
+            prefs.getInt("direct:"+id,0));
         Spinner limit=choice(form,"Output limit",new String[]{
             "Global · "+output.getInt("ceiling",1080)+"p","720p","900p","1080p"},
             prefs.getInt("limit:"+id,0));
@@ -330,6 +338,7 @@ public final class LiteActivity extends AppCompatActivity {
             prefs.getInt("adaptive:"+id,0));
         Runnable save=()->prefs.edit().putInt(id,fps.getSelectedItemPosition())
             .putInt("size:"+id,resolution.getSelectedItemPosition())
+            .putInt("direct:"+id,direct.getSelectedItemPosition())
             .putInt("limit:"+id,limit.getSelectedItemPosition())
             .putInt("sharp:"+id,sharp.getSelectedItemPosition())
             .putInt("adaptive:"+id,thermal.getSelectedItemPosition()).apply();
