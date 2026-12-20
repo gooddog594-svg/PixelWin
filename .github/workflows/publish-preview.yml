@@ -1,0 +1,42 @@
+name: Publish PixelWin 0.1.13 preview
+on:
+  push:
+    branches: [publish-0.1.13-preview]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: PixelWin-arm64
+          github-token: ${{ github.token }}
+          run-id: 50646748550
+      - name: Restore locally signed package and check digest and signing identity
+        run: |
+          sha256sum -c PixelWin-arm64.apk.sha256
+          python3 - <<'PY'
+          import base64,json,pathlib,zlib
+          data=pathlib.Path('PixelWin-arm64.apk').read_bytes()
+          patch=json.loads(zlib.decompress(base64.b64decode(pathlib.Path('preview-signature.patch').read_bytes())))
+          with open('PixelWin-arm64.apk','wb') as apk:
+              for part in patch:
+                  apk.write(base64.b64decode(part) if isinstance(part,str) else data[part[0]:part[0]+part[1]])
+          PY
+          echo '89b31728b0c07713acbc066c423e53e6ce38482cb132a01516147e9816cbfb46  PixelWin-arm64.apk' > PixelWin-arm64.apk.sha256
+          sha256sum -c PixelWin-arm64.apk.sha256
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs PixelWin-arm64.apk | grep -F 'certificate SHA-256 digest: a0a87b53e721efcf1862fa2ead3dddb3efc1361e0c2eafe7931ec1e65b208d92'
+          python3 tests/package_check.py PixelWin-arm64.apk
+      - name: Release verified APK at source commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.1.13-preview PixelWin-arm64.apk PixelWin-arm64.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target 29a6c0895d6a3f8a216eb94dd6c3a8a4ce903541 --prerelease \
+            --title "PixelWin 0.1.13 preview · Lite recovery" \
+            --notes "Android 14+ ARM64. Adds Lite environment recovery, optional runtime storage cleanup, Steam installation retries, extra C drive libraries and Android game shortcuts. Includes pause and shutdown fixes. APK version 0.1.13-dev. Signed with the v0.1.6 preview certificate. Pixel 8a gameplay and Steam login remain unverified."
