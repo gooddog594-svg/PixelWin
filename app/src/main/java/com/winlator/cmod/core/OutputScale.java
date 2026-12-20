@@ -1,5 +1,9 @@
 package com.winlator.cmod.core;
 public final class OutputScale {
+    public static boolean nativeSize(int width, int height, int guestWidth, int guestHeight, float zoom) {
+        return width > 0 && height > 0 && width == guestWidth && height == guestHeight && zoom == 1f;
+    }
+
     public static int fitUnit(int width,int height){
         return Math.min(width/16,height/9);
     }

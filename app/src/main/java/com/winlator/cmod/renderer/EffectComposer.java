@@ -29,14 +29,21 @@ public class EffectComposer {
 
     // Initializes the buffers if they are not already initialized
     private int lastWidth,lastHeight;
+    private void release(RenderTarget target) {
+        if (target == null) return;
+        GLES20.glDeleteFramebuffers(1, new int[]{target.getFramebuffer()}, 0);
+        GLES20.glDeleteTextures(1, new int[]{target.getTextureId()}, 0);
+    }
+
+    private void releaseBuffers() {
+        release(readBuffer);
+        release(writeBuffer);
+        readBuffer = writeBuffer = null;
+    }
+
     private void initBuffers() {
         if(lastWidth!=renderer.getSurfaceWidth()||lastHeight!=renderer.getSurfaceHeight()){
-            for(RenderTarget target:new RenderTarget[]{readBuffer,writeBuffer}){
-                if(target==null)continue;
-                GLES20.glDeleteFramebuffers(1,new int[]{target.getFramebuffer()},0);
-                GLES20.glDeleteTextures(1,new int[]{target.getTextureId()},0);
-            }
-            readBuffer=writeBuffer=null;
+            releaseBuffers();
             lastWidth=renderer.getSurfaceWidth();
             lastHeight=renderer.getSurfaceHeight();
         }
@@ -48,6 +55,10 @@ public class EffectComposer {
 //            Log.d(TAG, "Initialized readBuffer with size: " + renderer.getSurfaceWidth() + "x" + renderer.getSurfaceHeight());
         }
 
+        if (effects.size() == 1 && writeBuffer != null) {
+            release(writeBuffer);
+            writeBuffer = null;
+        }
         if (effects.size()>1 && writeBuffer == null) {
             writeBuffer = new RenderTarget();
             writeBuffer.allocateFramebuffer(renderer.getSurfaceWidth(), renderer.getSurfaceHeight());
@@ -100,36 +111,38 @@ public class EffectComposer {
     }
 
     // Renders all the effects in the composer
-    public synchronized void render() {
+    public synchronized void render(boolean nativeSize) {
         // Check for recursive rendering
         if (isRendering) {
 //            Log.d(TAG, "Render already in progress, skipping.");
             return;
         }
 
+        boolean offscreen = false;
         isRendering = true;
         try { // Set flag to true
 
 //        Log.d(TAG, "render() called");
 
-        initBuffers();
-
-        // Set up framebuffer if there are effects to render
-        if (hasEffects()) {
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, readBuffer.getFramebuffer());
-//            Log.d(TAG, "Binding to readBuffer framebuffer: " + readBuffer.getFramebuffer());
-        } else {
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
-//            Log.d(TAG, "Binding to default framebuffer (0)");
+        // Keep custom effect chains intact. A native-size frame needs no FSR pass.
+        if (effects.isEmpty() || (nativeSize && effects.size() == 1
+                && effects.get(0) instanceof com.winlator.cmod.renderer.effects.RcasEffect)) {
+            releaseBuffers();
+            renderer.drawFrame();
+            return;
         }
+        offscreen = true;
+        initBuffers();
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, readBuffer.getFramebuffer());
 
         // Draw the initial frame
         renderer.drawFrame();
 //        Log.d(TAG, "Initial frame drawn");
 
         // Iterate through each effect and render it
-        for (Effect effect : effects) {
-            boolean renderToScreen = effect == effects.get(effects.size() - 1);
+        for (int i = 0; i < effects.size(); i++) {
+            Effect effect = effects.get(i);
+            boolean renderToScreen = i == effects.size() - 1;
             int targetFramebuffer = renderToScreen ? 0 : writeBuffer.getFramebuffer();
 
             // Bind appropriate framebuffer
@@ -153,7 +166,7 @@ public class EffectComposer {
 //            Log.d(TAG, "Buffers swapped");
         }
 
-        } finally { isRendering = false; GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,0); } // Reset flag after rendering
+        } finally { isRendering = false; if (offscreen) GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,0); } // Reset flag after rendering
     }
 
     // Renders a single effect

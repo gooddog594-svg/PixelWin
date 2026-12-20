@@ -37,7 +37,9 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
     private final float[] tmpXForm1 = XForm.getInstance();
     private final float[] tmpXForm2 = XForm.getInstance();
     private final CursorMaterial cursorMaterial = new CursorMaterial();
-    private final WindowMaterial windowMaterial;
+    private final WindowMaterial scaledMaterial;
+    private final WindowMaterial nativeMaterial = new WindowMaterial();
+    private WindowMaterial windowMaterial;
     public final ViewTransformation viewTransformation = new ViewTransformation();
     private final Drawable rootCursorDrawable;
     private final ArrayList<RenderableWindow> renderableWindows = new ArrayList<>();
@@ -57,8 +59,9 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
 
     public GLRenderer(XServerView xServerView, XServer xServer) {
         this.xServerView = xServerView;
-        windowMaterial=xServerView.getContext().getSharedPreferences("output",0).getBoolean("sharp",true)
-            ?new com.winlator.cmod.renderer.material.EasuMaterial():new WindowMaterial();
+        scaledMaterial=xServerView.getContext().getSharedPreferences("output",0).getBoolean("sharp",true)
+            ?new com.winlator.cmod.renderer.material.EasuMaterial():nativeMaterial;
+        windowMaterial = scaledMaterial;
         this.xServer = xServer;
         this.effectComposer = new EffectComposer(this);
         rootCursorDrawable = createRootCursorDrawable();
@@ -115,8 +118,10 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
 
         }
 
-        if(effectComposer.hasEffects()) effectComposer.render();
-        else drawFrame();
+        boolean nativeSize = com.winlator.cmod.core.OutputScale.nativeSize(
+                surfaceWidth, surfaceHeight, xServer.screenInfo.width, xServer.screenInfo.height, magnifierZoom);
+        windowMaterial = nativeSize ? nativeMaterial : scaledMaterial;
+        effectComposer.render(nativeSize);
     }
 
     public void drawFrame() {
