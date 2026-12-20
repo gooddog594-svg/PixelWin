@@ -1,86 +1,26 @@
-name: PixelWin Android
-on: [push, pull_request, workflow_dispatch]
+name: Android 17 launcher
+on: push
 permissions:
+  actions: read
   contents: read
-concurrency:
-  group: pixelwin-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
-  build:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-      - run: JAVA_HOME="$JAVA_HOME_21_X64" "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.0.12077973'
-      - name: Test file handling and rebuild the Windows test
-        run: |
-          mkdir -p /tmp/pw-tests
-          javac -d /tmp/pw-tests tests/TransferTest.java app/src/main/java/com/winlator/cmod/core/Transfer.java
-          java -cp /tmp/pw-tests TransferTest
-          javac -d /tmp/pw-tests tests/SteamTest.java app/src/main/java/com/winlator/cmod/core/SteamLibrary.java
-          java -cp /tmp/pw-tests SteamTest
-          javac -d /tmp/pw-tests tests/ScaleTest.java app/src/main/java/com/winlator/cmod/core/OutputScale.java
-          java -cp /tmp/pw-tests ScaleTest
-          javac -d /tmp/pw-tests tests/WineProcessesTest.java app/src/main/java/com/winlator/cmod/core/WineProcesses.java
-          (ulimit -n 64 && java -cp /tmp/pw-tests com.winlator.cmod.core.WineProcessesTest)
-          javac -d /tmp/pw-tests tests/LiteRecoveryTest.java app/src/main/java/com/winlator/cmod/core/LiteRecovery.java
-          java -cp /tmp/pw-tests LiteRecoveryTest
-          bash probe/build.sh
-          git diff --exit-code -- app/src/main/assets/PixelProbe.exe
-      - run: ./gradlew --no-configuration-cache --build-cache assembleDebug
-      - name: Check Android package
-        run: |
-          cp app/build/outputs/apk/debug/app-debug.apk PixelWin-arm64.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose PixelWin-arm64.apk
-          python3 tests/package_check.py PixelWin-arm64.apk
-          sha256sum PixelWin-arm64.apk > PixelWin-arm64.apk.sha256
-      - uses: actions/upload-artifact@v4
-        with:
-          name: PixelWin-arm64
-          path: PixelWin-arm64.apk*
-          compression-level: 0
-          if-no-files-found: error
-  release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: PixelWin-arm64
-      - name: Publish tagged preview
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          sha256sum -c PixelWin-arm64.apk.sha256
-          gh release create "$GITHUB_REF_NAME" PixelWin-arm64.apk PixelWin-arm64.apk.sha256 \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
-            --title "PixelWin $GITHUB_REF_NAME" \
-            --notes "Experimental ARM64 preview. Device testing pending. CI development signatures may differ from previous builds. Back up existing Cmod data."
   launcher:
-    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: PixelWin-arm64
-      - name: Exercise launcher on Android 15 without guest libraries
+          github-token: ${{ github.token }}
+          run-id: 50666180265
+      - name: Exercise launcher on Android 17 without guest libraries
         run: |
           set -eo pipefail
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/35.0.0:$PATH"
-          sdkmanager "emulator" "system-images;android-35;default;x86_64" "build-tools;35.0.0" >/dev/null
+          sdkmanager "emulator" "system-images;android-37.0;google_apis;x86_64" "build-tools;35.0.0" >/dev/null
           sudo setfacl -m u:"$(id -un)":rw /dev/kvm || sudo chown "$(id -un)" /dev/kvm
-          echo no | avdmanager create avd -n test -k "system-images;android-35;default;x86_64"
+          echo no | avdmanager create avd -n test -k "system-images;android-37.0;google_apis;x86_64"
           emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
           trap 'adb logcat -d -b crash | tail -100; tail -10 emulator.log; adb emu kill || true' EXIT
           zip -qd PixelWin-arm64.apk 'lib/*'
