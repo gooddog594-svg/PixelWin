@@ -73,7 +73,7 @@ public final class LiteActivity extends AppCompatActivity {
         desktop.setOrientation(LinearLayout.VERTICAL);
         desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(desktop);
-        row("PIXELWIN    /    0.1.4    PREVIEW",12,MINT).setLetterSpacing(.14f);
+        row("PIXELWIN    /    0.1.5    PREVIEW",12,MINT).setLetterSpacing(.14f);
         row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;
@@ -235,6 +235,10 @@ public final class LiteActivity extends AppCompatActivity {
             },()->launch("import"))).show();
     }
     interface Work {void run() throws Exception;}
+    void runtimeProgress(long bytes){
+        runOnUiThread(()->status.setText(bytes==699660031L?"Verifying runtime…":
+            "Runtime   "+(bytes*100/699660031L)+"%   ·   "+bytes/1000000+" / 700 MB"));
+    }
     void progress(long bytes){runOnUiThread(()->status.setText("Transferring   "+bytes/1000000+" MB"));}
     void error(String message){home();status.setText("Setup or launch failed. "+message);}
     void task(Work work,Runnable done){
@@ -252,7 +256,7 @@ public final class LiteActivity extends AppCompatActivity {
                 .setMessage("Download a verified replacement (700 MB)? Installed games and settings stay in place.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Download",(d,w)->task(()->{
                     RuntimeStore.closeArchive();
-                    Transfer.fetch(RuntimeStore.URL,RuntimeStore.file(this),699660031L,RuntimeStore.SHA,this::progress);
+                    Transfer.resume(new java.net.URL(RuntimeStore.URL),RuntimeStore.file(this),699660031L,RuntimeStore.SHA,this::runtimeProgress);
                 },()->status.setText("Runtime archive replaced and verified."))).show();
         });
         status.setText("Checking runtime archive…");
@@ -262,8 +266,8 @@ public final class LiteActivity extends AppCompatActivity {
             File pack=RuntimeStore.file(this);
             if(!Transfer.matches(pack,699660031L,RuntimeStore.SHA)){
                 RuntimeStore.closeArchive();
-                if(pack.getParentFile().getUsableSpace()<5000000000L)throw new IOException("Free up 5 GB and retry.");
-                Transfer.fetch(RuntimeStore.URL,pack,699660031L,RuntimeStore.SHA,this::progress);
+                if(pack.getParentFile().getUsableSpace()<5000000000L-Math.min(699660031L,new File(pack.getPath()+".partial").length()))throw new IOException("Free up 5 GB and retry.");
+                Transfer.resume(new java.net.URL(RuntimeStore.URL),pack,699660031L,RuntimeStore.SHA,this::runtimeProgress);
             }
         },()->{
             busy=true;status.setText("Installing Proton and Linux…");

@@ -1,8 +1,44 @@
 import com.winlator.cmod.core.Transfer;
 import java.nio.file.*;
 import java.io.*;
+import java.net.*;
 import java.util.*;
 public class TransferTest {
+    static URL server(int code,String range,String body,String request)throws Exception{
+        return new URL(null,"https://test.invalid/runtime",new URLStreamHandler(){
+            protected URLConnection openConnection(URL url){
+                return new HttpURLConnection(url){
+                    public void connect(){}
+                    public void disconnect(){}
+                    public boolean usingProxy(){return false;}
+                    public int getResponseCode(){
+                        if(!Objects.equals(request,getRequestProperty("Range")))throw new AssertionError();
+                        return code;
+                    }
+                    public String getHeaderField(String name){return range;}
+                    public InputStream getInputStream(){return new ByteArrayInputStream(body.getBytes());}
+                };
+            }
+        });
+    }
+    static void resumeTests(File dst)throws Exception{
+        String sha="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        Path part=Path.of(dst+".partial");
+        Files.writeString(dst.toPath(),"old");
+        try{Transfer.resume(server(200,null,"a",null),dst,3,sha,n->{});throw new AssertionError();}
+        catch(EOFException expected){}
+        try{Transfer.resume(server(206,"bytes 0-1/3","bc","bytes=1-"),dst,3,sha,n->{});throw new AssertionError();}
+        catch(IOException expected){}
+        if(!Files.readString(part).equals("a")||!Files.readString(dst.toPath()).equals("old"))throw new AssertionError();
+        Transfer.resume(server(206,"bytes 1-2/3","bc","bytes=1-"),dst,3,sha,n->{});
+        if(!Files.readString(dst.toPath()).equals("abc"))throw new AssertionError();
+        Files.writeString(part,"x");
+        Transfer.resume(server(200,null,"abc","bytes=1-"),dst,3,sha,n->{});
+        try{Transfer.resume(server(200,null,"bad",null),dst,3,sha,n->{});throw new AssertionError();}
+        catch(IOException expected){}
+        if(Files.exists(part)||!Files.readString(dst.toPath()).equals("abc"))throw new AssertionError();
+        System.out.println("Interrupted, malformed range, resume, full restart and invalid digest passed");
+    }
     static void save(byte[] bytes, File dst, long max, String sha)throws Exception {
         Transfer.copy(new ByteArrayInputStream(bytes),dst,max,sha,n->{});
     }
@@ -16,6 +52,7 @@ public class TransferTest {
     public static void main(String[] args)throws Exception {
         File dir=Files.createTempDirectory("pwtest").toFile();
         File dst=new File(dir,"output");
+        resumeTests(dst);
         byte[] abc={97,98,99};
         if(args.length>1 && !Transfer.matches(new File(args[1]),699660031L,"a106e46f3da92263df269fcd1e2b4712b3a35f89e0aaa202e2b6821ab64a1fda"))throw new AssertionError("Runtime mismatch");
         save(abc,dst,3,"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");

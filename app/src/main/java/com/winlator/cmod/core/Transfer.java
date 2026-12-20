@@ -17,6 +17,48 @@ public final class Transfer {
         for(byte b:digest.digest())hex.append(String.format("%02x",b&255));
         return expected.equals(hex.toString());
     }
+    // Only for immutable archives with a pinned size and digest.
+    public static synchronized void resume(URL url, File target, long size, String sha,
+                                           LongConsumer progress) throws Exception {
+        File partial=new File(target.getPath()+".partial");
+        if(partial.length()>size && !partial.delete())throw new IOException("Cannot reset download");
+        long offset=partial.length();
+        if(offset<size){
+            HttpURLConnection conn=(HttpURLConnection)url.openConnection();
+            try {
+                conn.setConnectTimeout(25000);
+                conn.setReadTimeout(60000);
+                conn.setRequestProperty("Accept-Encoding","identity");
+                if(offset>0)conn.setRequestProperty("Range","bytes="+offset+"-");
+                int code=conn.getResponseCode();
+                if(!"https".equals(conn.getURL().getProtocol()))throw new IOException("HTTPS required");
+                String expected="bytes "+offset+"-"+(size-1)+"/"+size;
+                if(code==200)offset=0;
+                else if(code!=206 || !expected.equals(conn.getHeaderField("Content-Range")))
+                    throw new IOException("Unexpected download response (HTTP "+code+"). Retry setup.");
+                long next=offset;
+                progress.accept(offset);
+                try(InputStream in=conn.getInputStream();
+                    FileOutputStream out=new FileOutputStream(partial,offset>0)){
+                    byte[] buf=new byte[131072];
+                    for(int n;(n=in.read(buf))!=-1;){
+                        if(n>size-offset)throw new IOException("Unexpected archive size");
+                        out.write(buf,0,n);
+                        offset+=n;
+                        if(offset>=next){progress.accept(offset);next=offset+1048576;}
+                    }
+                    out.getFD().sync();
+                }
+                if(offset<size)throw new EOFException("Download interrupted. Retry to resume.");
+            } finally {conn.disconnect();}
+        }
+        progress.accept(size);
+        if(!matches(partial,size,sha)){
+            partial.delete();
+            throw new IOException("Archive checksum failed. Retry to download a fresh copy.");
+        }
+        if(!partial.renameTo(target))throw new IOException("Cannot install verified archive");
+    }
     public static void fetch(String url, File to, long limit, String sha, LongConsumer progress) throws Exception {
         HttpURLConnection conn = (HttpURLConnection)new URL(url).openConnection();
         conn.setConnectTimeout(25000);
