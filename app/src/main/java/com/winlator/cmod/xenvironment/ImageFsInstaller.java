@@ -78,11 +78,13 @@ public abstract class ImageFsInstaller {
             final byte compressionRatio = 22;
             final long contentLength = (long)(FileUtils.getSize(activity, "imagefs.txz") * (100.0f / compressionRatio));
             AtomicLong totalSizeRef = new AtomicLong();
+            AtomicLong lastPercent = new AtomicLong(-1);
 
             boolean success = TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, activity, "imagefs.txz", rootDir, (file, size) -> {
                 if (size > 0) {
                     long totalSize = totalSizeRef.addAndGet(size);
-                    final int progress = (int)(((float)totalSize / contentLength) * 100);
+                    final int progress = (int)Math.min(99, totalSize * 100 / Math.max(1, contentLength));
+                    if (lastPercent.getAndSet(progress) == progress) return file;
                     activity.runOnUiThread(() -> dialog.setProgress(progress));
                 }
                 return file;
@@ -113,11 +115,13 @@ public abstract class ImageFsInstaller {
             final byte compressionRatio = 24;
             final long contentLength = (long)(FileUtils.getSize(activity, "imagefs.txz") * (100.0f / compressionRatio));
             AtomicLong totalSizeRef = new AtomicLong();
+            AtomicLong lastPercent = new AtomicLong(-1);
 
             boolean success = TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, activity, "imagefs.txz", rootDir, (file, size) -> {
                 if (size > 0) {
                     long totalSize = totalSizeRef.addAndGet(size);
-                    final int progress = (int)(((float)totalSize / contentLength) * 100);
+                    final int progress = (int)Math.min(99, totalSize * 100 / Math.max(1, contentLength));
+                    if (lastPercent.getAndSet(progress) == progress) return file;
                     activity.runOnUiThread(() -> dialog.setProgress(progress));
                 }
                 return file;

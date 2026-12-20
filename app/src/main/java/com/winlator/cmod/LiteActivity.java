@@ -12,6 +12,7 @@ import androidx.preference.PreferenceManager;
 import com.winlator.cmod.container.*;
 import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.core.RuntimeStore;
+import com.winlator.cmod.core.RuntimePack;
 import com.winlator.cmod.core.Transfer;
 import com.winlator.cmod.core.OutputScale;
 import com.winlator.cmod.inputcontrols.ControllerManager;
@@ -158,7 +159,8 @@ public final class LiteActivity extends AppCompatActivity {
     @Override public void onBackPressed(){if(!busy)finish();}
     boolean ready(){
         ImageFs img=ImageFs.find(this);
-        return RuntimeStore.file(this).length()==699660031L && img.isValid() &&
+        File pack=RuntimeStore.file(this);
+        return RuntimePack.installed(pack) && img.isValid() &&
             img.getVersion()>=ImageFsInstaller.LATEST_VERSION &&
             intact(img);
     }
@@ -176,7 +178,7 @@ public final class LiteActivity extends AppCompatActivity {
         desktop.setOrientation(LinearLayout.VERTICAL);
         desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(desktop);
-        row("PIXELWIN    /    0.1.11    DEV",12,MINT).setLetterSpacing(.14f);
+        row("PIXELWIN    /    0.1.12    DEV",12,MINT).setLetterSpacing(.14f);
         row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;
@@ -278,6 +280,8 @@ public final class LiteActivity extends AppCompatActivity {
             row("Lower resolutions reduce the pixels drawn by games. Use 1280×720 if menus look cramped. Higher FPS caps can increase heat and battery use.",14,GRAY);
             action("Environments & graphics",false,()->manager(R.id.main_menu_containers));
             action("Touch controls",false,()->manager(R.id.main_menu_input_controls));
+            if(RuntimeStore.file(this).length()==RuntimePack.FULL)
+                action("Free 79 MB of runtime storage",false,this::compactRuntime);
             action("Check runtime archive",false,this::verifyArchive);
             action("Components",false,()->manager(R.id.main_menu_contents));
             SharedPreferences prefs=getSharedPreferences("metrics",0);
@@ -494,8 +498,8 @@ public final class LiteActivity extends AppCompatActivity {
     }
     interface Work {void run() throws Exception;}
     void runtimeProgress(long bytes){
-        runOnUiThread(()->status.setText(bytes==699660031L?"Verifying runtime…":
-            "Runtime   "+(bytes*100/699660031L)+"%   ·   "+bytes/1000000+" / 700 MB"));
+        runOnUiThread(()->status.setText(bytes==RuntimePack.FULL?"Verifying runtime…":
+            "Runtime   "+(bytes*100/RuntimePack.FULL)+"%   ·   "+bytes/1000000+" / 700 MB"));
     }
     void progress(long bytes){runOnUiThread(()->status.setText("Transferring   "+bytes/1000000+" MB"));}
     void error(String message){home();status.setText("Setup or launch failed. "+message);}
@@ -506,15 +510,26 @@ public final class LiteActivity extends AppCompatActivity {
             catch(Exception e){runOnUiThread(()->{if(!isDestroyed())error(e.toString());});}
         },"PixelWin IO").start();
     }
+    void compactRuntime(){
+        long[] saved={0};
+        task(()->{
+            RuntimeStore.closeArchive();
+            saved[0]=RuntimePack.compact(RuntimeStore.file(this),RuntimeStore.SHA);
+        },()->{
+            home();
+            status.setText("Freed "+Math.round(saved[0]/1000000.0)+" MB · All 57 runtime packages verified");
+        });
+        status.setText("Optimising storage… Keep PixelWin open.");
+    }
     void verifyArchive(){
         boolean[] valid={false};
-        task(()->valid[0]=Transfer.matches(RuntimeStore.file(this),699660031L,RuntimeStore.SHA),()->{
+        task(()->valid[0]=RuntimePack.verify(RuntimeStore.file(this),RuntimeStore.SHA),()->{
             if(valid[0])status.setText("Runtime archive verified • SHA-256 matches");
             else new AlertDialog.Builder(this).setTitle("Damaged runtime archive")
                 .setMessage("Download a verified replacement (700 MB)? Installed games and settings stay in place.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Download",(d,w)->task(()->{
                     RuntimeStore.closeArchive();
-                    Transfer.resume(new java.net.URL(RuntimeStore.URL),RuntimeStore.file(this),699660031L,RuntimeStore.SHA,this::runtimeProgress);
+                    Transfer.resume(new java.net.URL(RuntimeStore.URL),RuntimeStore.file(this),RuntimePack.FULL,RuntimeStore.SHA,this::runtimeProgress);
                 },()->status.setText("Runtime archive replaced and verified."))).show();
         });
         status.setText("Checking runtime archive…");
@@ -522,10 +537,10 @@ public final class LiteActivity extends AppCompatActivity {
     void setup(){
         task(()->{
             File pack=RuntimeStore.file(this);
-            if(!Transfer.matches(pack,699660031L,RuntimeStore.SHA)){
+            if(!RuntimePack.verify(pack,RuntimeStore.SHA)){
                 RuntimeStore.closeArchive();
-                if(pack.getParentFile().getUsableSpace()<5000000000L-Math.min(699660031L,new File(pack.getPath()+".partial").length()))throw new IOException("Free up 5 GB and retry.");
-                Transfer.resume(new java.net.URL(RuntimeStore.URL),pack,699660031L,RuntimeStore.SHA,this::runtimeProgress);
+                if(pack.getParentFile().getUsableSpace()<5000000000L-Math.min(RuntimePack.FULL,new File(pack.getPath()+".partial").length()))throw new IOException("Free up 5 GB and retry.");
+                Transfer.resume(new java.net.URL(RuntimeStore.URL),pack,RuntimePack.FULL,RuntimeStore.SHA,this::runtimeProgress);
             }
         },()->{
             busy=true;status.setText("Installing Proton and Linux…");
