@@ -178,7 +178,8 @@ public final class LiteActivity extends AppCompatActivity {
                 getSharedPreferences("output",0).edit().putBoolean("sharp",true).putBoolean("adaptive",false).apply();
                 getPreferences(0).edit().putBoolean("display013",true).apply();
             }
-            row(lite.getScreenSize()+"  →  1920×1080  ·  FEX",14,MINT);
+            int ceiling=getSharedPreferences("output",0).getInt("ceiling",1080);
+            row(lite.getScreenSize()+"  →  up to "+ceiling+"p  ·  FEX",14,MINT);
             boolean installed=steamInstalled();
             int boot=getPreferences(0).getInt("boot",0);
             action("Boot Windows 10-style desktop",true,()->launch("desktop"));
@@ -186,7 +187,7 @@ public final class LiteActivity extends AppCompatActivity {
             PowerManager power=getSystemService(PowerManager.class);
             action("Phone optimisation",false,this::phoneOptions);
             action("Android Battery Saver   ·   "+(power.isPowerSaveMode()?"On":"Off")+"   ›",false,this::batterySettings);
-            row("Thermal scaling lowers output as the phone heats up. 60 Hz requests a lower display refresh rate. "+
+            row("Thermal scaling lowers output down to 720p as the phone heats up and waits 30 seconds before increasing it. 60 Hz requests a lower display refresh rate. "+
                 (power.isSustainedPerformanceModeSupported()?"Sustained mode may trade peak speed for steadier play. ":"")+
                 "Battery Saver is controlled in Android settings.",14,GRAY);
             action(installed?"Open Steam":"Install Steam from Valve",true,()->{
@@ -206,6 +207,16 @@ public final class LiteActivity extends AppCompatActivity {
             action("Game shortcuts",false,()->manager(R.id.main_menu_shortcuts));
             row("CONFIGURE",13,MINT).setLetterSpacing(.12f);
             SharedPreferences graphics=getSharedPreferences("output",0);
+            action("Output limit · "+ceiling+"p",false,()->{
+                int[] limits={720,900,1080};
+                String[] labels={"720p · Lowest GPU load","900p · Balanced","1080p · Full detail"};
+                new AlertDialog.Builder(this).setTitle("Maximum output resolution")
+                    .setSingleChoiceItems(labels,ceiling==720?0:ceiling==900?1:2,(dialog,index)->{
+                        graphics.edit().putInt("ceiling",limits[index]).apply();
+                        dialog.dismiss();
+                        home();
+                    }).setNegativeButton("Cancel",null).show();
+            });
             boolean sharp=graphics.getBoolean("sharp",true);
             action("FSR 1 · Experimental   ·   "+(sharp?"On":"Off"),false,()->{
                 graphics.edit().putBoolean("sharp",!sharp).apply();home();

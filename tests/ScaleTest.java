@@ -24,6 +24,11 @@ public class ScaleTest {
   System.out.println("Ten DXVK caps, four render sizes and fallback checks passed");
   int[] heights={1080,1080,900,720,720,720,720};
   for(int i=0;i<7;i++){
+   for(int ceiling:new int[]{720,900,1080,0,9999}){
+    int limit=(ceiling==720 || ceiling==900)?ceiling:1080;
+    if(9*OutputScale.limitedUnit(i,ceiling)!=Math.min(limit,heights[i]))
+     throw new AssertionError("thermal ceiling");
+   }
    int u=OutputScale.outputUnit(i);
    if(9*u!=heights[i]||16*u<1280)throw new AssertionError();
   }

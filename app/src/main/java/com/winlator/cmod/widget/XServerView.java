@@ -16,7 +16,11 @@ public class XServerView extends GLSurfaceView {
     public XServerView(Context context, XServer xServer) {
         super(context);
         setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,android.view.Gravity.CENTER));
-        scale(0);
+        android.content.SharedPreferences settings=context.getSharedPreferences("output",0);
+        ceiling=settings.getInt("ceiling",1080);
+        adaptive=settings.getBoolean("adaptive",false) && ceiling>720;
+        power=context.getSystemService(android.os.PowerManager.class);
+        applySize(targetSize());
         setEGLContextClientVersion(3);
         setEGLConfigChooser(8, 8, 8, 8, 0, 0);
         setPreserveEGLContextOnPause(true);
@@ -25,12 +29,37 @@ public class XServerView extends GLSurfaceView {
         setRenderMode(RENDERMODE_WHEN_DIRTY);
     }
 
-    private android.os.PowerManager power;
-    private final android.os.PowerManager.OnThermalStatusChangedListener listener=this::scale;
-    private void scale(int status){
-        int unit=com.winlator.cmod.core.OutputScale.outputUnit(status);
-        getHolder().setFixedSize(unit*16,unit*9);
+    private final int ceiling;
+    private final boolean adaptive;
+    private final android.os.PowerManager power;
+    private int currentUnit;
+    private boolean recovering;
+    private int targetSize(){
+        int status=adaptive ? power.getCurrentThermalStatus() : 0;
+        return com.winlator.cmod.core.OutputScale.limitedUnit(status,ceiling);
     }
+    private void applySize(int unit){
+        if(unit==currentUnit)return;
+        getHolder().setFixedSize(unit*16,unit*9);
+        currentUnit=unit;
+    }
+    private final Runnable recover=()->{
+        recovering=false;
+        if(isAttachedToWindow())applySize(targetSize());
+    };
+    // Downscale immediately. Wait for stable cooling before allocating a larger surface.
+    private void updateSize(int status){
+        if(!isAttachedToWindow())return;
+        int unit=com.winlator.cmod.core.OutputScale.limitedUnit(status,ceiling);
+        if(unit<=currentUnit){
+            removeCallbacks(recover);
+            recovering=false;
+            applySize(unit);
+        }else if(!recovering){
+            recovering=postDelayed(recover,30000);
+        }
+    }
+    private final android.os.PowerManager.OnThermalStatusChangedListener listener=this::updateSize;
     @Override protected void onMeasure(int widthSpec,int heightSpec){
         int u=com.winlator.cmod.core.OutputScale.fitUnit(MeasureSpec.getSize(widthSpec),MeasureSpec.getSize(heightSpec));
         if(u>0)setMeasuredDimension(16*u,9*u);
@@ -38,17 +67,15 @@ public class XServerView extends GLSurfaceView {
     }
     @Override protected void onAttachedToWindow(){
         super.onAttachedToWindow();
-        if(getContext().getSharedPreferences("output",0).getBoolean("adaptive",false)){
-            power=getContext().getSystemService(android.os.PowerManager.class);
+        if(adaptive){
             power.addThermalStatusListener(listener);
+            updateSize(power.getCurrentThermalStatus());
         }
     }
-    @Override protected void onSizeChanged(int w,int h,int ow,int oh){
-        super.onSizeChanged(w,h,ow,oh);
-        if(power!=null)scale(power.getCurrentThermalStatus());
-    }
     @Override protected void onDetachedFromWindow(){
-        if(power!=null){power.removeThermalStatusListener(listener);power=null;}
+        removeCallbacks(recover);
+        recovering=false;
+        if(adaptive)power.removeThermalStatusListener(listener);
         super.onDetachedFromWindow();
     }
     public GLRenderer getRenderer() {

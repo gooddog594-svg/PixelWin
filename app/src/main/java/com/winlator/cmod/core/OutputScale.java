@@ -31,6 +31,10 @@ public final class OutputScale {
     public static int outputUnit(int status){
         return status>=3?80:status>=2?100:120;
     }
+    public static int limitedUnit(int status, int ceiling){
+        int max = ceiling == 720 ? 80 : ceiling == 900 ? 100 : 120;
+        return Math.min(max, outputUnit(status));
+    }
     public static int percent(int status){
         return status>=3?65:status>=2?80:100;
     }
