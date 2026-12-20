@@ -20,7 +20,8 @@ import org.json.JSONObject;
 import java.io.*;
 
 public final class LiteActivity extends AppCompatActivity {
-    static final String[] modes={"Battery Saver","Balanced","Performance","Maximum Performance","Efficient Performance"};
+    static final String[] modes={"Battery Saver","Balanced","Performance","Maximum Performance","Efficient Performance",
+        "Low power","Smooth","High frame rate","High frame rate","High frame rate"};
     static final String GAME_SIZE="1280x720";
 
     static final int MINT=0xff63bbff, GRAY=0xffbac6d1, BG=0xff171717;
@@ -218,6 +219,18 @@ public final class LiteActivity extends AppCompatActivity {
                 }
             }
             action(preset,false,this::presets);
+            action("Render resolution · "+lite.getScreenSize(),false,()->{
+                String[] sizes=OutputScale.resolutions();
+                int current=java.util.Arrays.asList(sizes).indexOf(lite.getScreenSize());
+                new AlertDialog.Builder(this).setTitle("Render resolution")
+                    .setSingleChoiceItems(sizes,current,(dialog,index)->{
+                        lite.setScreenSize(sizes[index]);
+                        lite.saveData();
+                        dialog.dismiss();
+                        home();
+                    }).setNegativeButton("Cancel",null).show();
+            });
+            row("Lower resolutions reduce the pixels drawn by games. Use 1280×720 if menus look cramped. Higher FPS caps can increase heat and battery use.",14,GRAY);
             action("Environments & graphics",false,()->manager(R.id.main_menu_containers));
             action("Touch controls",false,()->manager(R.id.main_menu_input_controls));
             action("Check runtime archive",false,this::verifyArchive);
@@ -287,13 +300,38 @@ public final class LiteActivity extends AppCompatActivity {
         String[] options=new String[modes.length+1];
         options[0]="Use global settings";
         for(int i=0;i<modes.length;i++)options[i+1]=profileLabel(i);
-        new AlertDialog.Builder(this).setTitle(name)
-            .setSingleChoiceItems(options,prefs.getInt(id,0),null)
+        LinearLayout form=new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20),dp(8),dp(20),dp(8));
+        Spinner fps=choice(form,"DXVK frame limit",options,prefs.getInt(id,0));
+        String[] sizes=OutputScale.resolutions();
+        String[] resolutionOptions=new String[sizes.length+1];
+        resolutionOptions[0]="Global · "+lite.getScreenSize();
+        System.arraycopy(sizes,0,resolutionOptions,1,sizes.length);
+        Spinner resolution=choice(form,"Render resolution",resolutionOptions,prefs.getInt("size:"+id,0));
+        ScrollView scroll=new ScrollView(this);
+        scroll.addView(form);
+        new AlertDialog.Builder(this).setTitle(name).setView(scroll)
             .setPositiveButton("Save and launch",(dialog,w)->{
-                int choice=((AlertDialog)dialog).getListView().getCheckedItemPosition();
-                prefs.edit().putInt(id,choice).apply();
+                prefs.edit().putInt(id,fps.getSelectedItemPosition())
+                    .putInt("size:"+id,resolution.getSelectedItemPosition()).apply();
                 launch("game:"+id);
             }).setNegativeButton("Cancel",null).show();
+    }
+    private Spinner choice(LinearLayout form,String label,String[] values,int current){
+        TextView title=new TextView(this);
+        title.setText(label);
+        title.setTextColor(MINT);
+        form.addView(title);
+        Spinner picker=new Spinner(this);
+        picker.setPrompt(label);
+        picker.setMinimumHeight(dp(48));
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,values);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        picker.setAdapter(adapter);
+        picker.setSelection(current>=0 && current<values.length?current:0);
+        form.addView(picker);
+        return picker;
     }
     void manager(int id){startActivity(new Intent(this,MainActivity.class).putExtra("selected_menu_item_id",id));}
     File drive(String path){return new File(lite.getRootDir(),".wine/drive_c/"+path);}
@@ -312,7 +350,6 @@ public final class LiteActivity extends AppCompatActivity {
         String[] labels=new String[modes.length];
         for(int i=0;i<labels.length;i++)labels[i]=profileLabel(i);
         new AlertDialog.Builder(this).setTitle("DXVK preset").setItems(labels,(d,i)->{
-            lite.setScreenSize(GAME_SIZE);
             lite.setDXWrapperConfig(applyProfile(lite.getDXWrapperConfig(),i));
             lite.saveData();home();status.setText(labels[i]);
         }).show();

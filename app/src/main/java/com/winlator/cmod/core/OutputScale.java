@@ -1,7 +1,14 @@
 package com.winlator.cmod.core;
 public final class OutputScale {
     // Profile positions are saved in Steam preferences. Append new choices only.
-    private static final int[] CAPS = {30, 40, 60, 0, 50};
+    private static final int[] CAPS = {30, 40, 60, 0, 50, 20, 45, 80, 90, 120};
+    private static final String[] RESOLUTIONS = {"960x540", "1024x576", "1152x648", "1280x720"};
+    public static String[] resolutions() {
+        return RESOLUTIONS.clone();
+    }
+    public static String gameSize(String global, int choice) {
+        return choice > 0 && choice <= RESOLUTIONS.length ? RESOLUTIONS[choice - 1] : global;
+    }
     public static int cap(int profile) {
         return CAPS[profile];
     }

@@ -557,9 +557,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         screenSize = container.getScreenSize();
         String selected=getIntent().getStringExtra("pixelwin");
         if(selected!=null && selected.startsWith("game:")){
-            int profile=getSharedPreferences("profiles",0).getInt(selected.substring(5),0)-1;
+            SharedPreferences profiles=getSharedPreferences("profiles",0);
+            String gameId=selected.substring(5);
+            screenSize=com.winlator.cmod.core.OutputScale.gameSize(screenSize,profiles.getInt("size:"+gameId,0));
+            int profile=profiles.getInt(gameId,0)-1;
             if(profile>=0 && profile<LiteActivity.modes.length){
-                screenSize=LiteActivity.GAME_SIZE;
                 dxwrapperConfig=LiteActivity.applyProfile(dxwrapperConfig,profile);
             }
         }

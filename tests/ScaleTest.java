@@ -7,7 +7,7 @@ public class ScaleTest {
      || OutputScale.nativeSize(1920,1080,1280,720,1f)
      || OutputScale.nativeSize(1280,800,1280,720,1f)
      || OutputScale.nativeSize(0,0,0,0,1f)) throw new AssertionError("Native bypass");
-  int[] caps={30,40,60,0,50};
+  int[] caps={30,40,60,0,50,20,45,80,90,120};
   for(int i=0;i<caps.length;i++){
    String expected="version=2,framerate="+caps[i]+",async=1";
    if(!expected.equals(OutputScale.withCap("version=2,framerate=40,async=1",i)))
@@ -16,7 +16,12 @@ public class ScaleTest {
   if(!"version=2,framerate=50".equals(OutputScale.withCap("version=2",4))
      || !"framerate=50,async=1".equals(OutputScale.withCap("framerate=0,async=1",4)))
     throw new AssertionError("50 FPS profile");
-  System.out.println("Five DXVK caps and legacy config checks passed");
+  String[] sizes={"960x540","1024x576","1152x648","1280x720"};
+  for(int i=0;i<sizes.length;i++)
+   if(!sizes[i].equals(OutputScale.gameSize("global",i+1)))throw new AssertionError("resolution");
+  for(int fallback:new int[]{-1,0,5})
+   if(!"global".equals(OutputScale.gameSize("global",fallback)))throw new AssertionError("inheritance");
+  System.out.println("Ten DXVK caps, four render sizes and fallback checks passed");
   int[] heights={1080,1080,900,720,720,720,720};
   for(int i=0;i<7;i++){
    int u=OutputScale.outputUnit(i);
