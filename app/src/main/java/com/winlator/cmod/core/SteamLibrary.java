@@ -441,11 +441,33 @@ public final class SteamLibrary {
         return installed(drive,null,mappings);
     }
 
+    public static final class LibraryReport {
+        private final Map<String,String> drives = new HashMap<>();
+        private final Set<String> missing = new TreeSet<>();
+
+        public String driveOf(String id) { return drives.getOrDefault(id, ""); }
+        public String warning() {
+            return missing.isEmpty() ? "" : "Unavailable Steam libraries · " + String.join(", ",missing)
+                + "\nCheck drive mappings and Steam Storage settings.";
+        }
+    }
+
+    public static Map<String,String> catalog(File drive,Iterable<String[]> mappings,LibraryReport report) {
+        report.drives.clear();
+        report.missing.clear();
+        return installed(drive,null,mappings,report);
+    }
+
     private static Map<String,String> installed(File drive,String wanted,Iterable<String[]> mappings) {
+        return installed(drive,wanted,mappings,new LibraryReport());
+    }
+
+    private static Map<String,String> installed(File drive,String wanted,Iterable<String[]> mappings,LibraryReport report) {
         File exe = client(drive);
         if (exe == null) return Collections.emptyMap();
         File primary = child(exe.getParentFile(), "steamapps");
         Map<String,String> games = scan(primary,wanted);
+        for (String id : games.keySet()) report.drives.put(id,"C:");
         if (wanted!=null && !games.isEmpty()) return games;
         File index = child(primary, "libraryfolders.vdf");
         if (!index.isFile() || index.length() > 1048576) return games;
@@ -464,8 +486,13 @@ public final class SteamLibrary {
                 if (!match.matches()) continue;
                 String path = match.group(1).replace("\\\\","/").replace('\\','/');
                 if (path.length()<3 || path.length()>512 || !path.startsWith(":/",1) || path.contains("//")) continue;
-                File mapped = roots.get(path.substring(0,1).toUpperCase(Locale.ROOT));
-                if (mapped == null || !mapped.isDirectory()) continue;
+                String letter = path.substring(0,1).toUpperCase(Locale.ROOT);
+                if (!letter.matches("[C-Y]")) continue;
+                File mapped = roots.get(letter);
+                if (mapped == null || !mapped.isDirectory() || !mapped.canRead()) {
+                    report.missing.add(letter+":");
+                    continue;
+                }
                 try {
                     File root = mapped.getCanonicalFile();
                     File library = root;
@@ -477,6 +504,7 @@ public final class SteamLibrary {
                         }
                         library = child(library,part);
                         if (!library.isDirectory() || Files.isSymbolicLink(library.toPath())) {
+                            if (!Files.isSymbolicLink(library.toPath())) report.missing.add(letter+":");
                             library = null;
                             break;
                         }
@@ -484,12 +512,17 @@ public final class SteamLibrary {
                     if (library == null) continue;
                     if (!library.toPath().startsWith(root.toPath())) continue;
                     File apps = child(library,"steamapps").getCanonicalFile();
-                    if (apps.toPath().startsWith(root.toPath()) && seen.add(apps))
-                        scan(apps,wanted).forEach(games::putIfAbsent);
+                    if (apps.toPath().startsWith(root.toPath()) && seen.add(apps)) {
+                        if (!apps.isDirectory() || !apps.canRead()) report.missing.add(letter+":");
+                        else scan(apps,wanted).forEach((id,title)->{
+                            games.putIfAbsent(id,title);
+                            report.drives.putIfAbsent(id,letter+":");
+                        });
+                    }
                     if (wanted!=null && !games.isEmpty()) return games;
-                } catch (IOException ignored) { /* Keep other libraries available. */ }
+                } catch (IOException ignored) { report.missing.add(letter+":"); }
             }
-        } catch (IOException ignored) { /* The primary library is still usable. */ }
+        } catch (IOException ignored) { report.missing.add("C:"); }
         return games;
     }
 

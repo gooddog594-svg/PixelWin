@@ -542,11 +542,12 @@ public final class LiteActivity extends AppCompatActivity {
         File folder=drive("");
         Iterable<String[]> mappedDrives=lite.drivesIterator();
         java.util.Map<String,String> entries=new java.util.LinkedHashMap<>();
-        task(()->com.winlator.cmod.core.SteamLibrary.installed(folder,mappedDrives).entrySet().stream()
+        SteamLibrary.LibraryReport report=new SteamLibrary.LibraryReport();
+        task(()->SteamLibrary.catalog(folder,mappedDrives,report).entrySet().stream()
             .sorted(java.util.Map.Entry.comparingByValue(String.CASE_INSENSITIVE_ORDER))
             .forEachOrdered(e->entries.put(e.getKey(),e.getValue())),()->{
             home();
-            if(entries.isEmpty()){status.setText("No installed games found. Check Steam Storage settings and reconnect any missing drives.");return;}
+            if(entries.isEmpty()){status.setText("No installed games found. "+(report.warning().isEmpty()?"Check Steam Storage settings.":report.warning()));return;}
             if(!foreground || isFinishing() || lite==null)return;
             SharedPreferences profiles=getSharedPreferences("profiles",0);
             java.util.Set<String> favourites=new java.util.HashSet<>();
@@ -564,6 +565,11 @@ public final class LiteActivity extends AppCompatActivity {
             TextView count=new TextView(this);
             count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             body.addView(count);
+            if(!report.warning().isEmpty()){
+                TextView warning=new TextView(this);
+                warning.setText(report.warning());
+                body.addView(warning);
+            }
             ListView list=new ListView(this);
             body.addView(list,new LinearLayout.LayoutParams(-1,dp(300),1));
             ArrayAdapter<String> rows=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1);
@@ -576,7 +582,7 @@ public final class LiteActivity extends AppCompatActivity {
                 rows.setNotifyOnChange(false);
                 rows.clear();
                 for(String id:visible)
-                    rows.add((favourites.contains(id)?"★  ":"")+entries.get(id)+"  ·  "+id);
+                    rows.add((favourites.contains(id)?"★  ":"")+entries.get(id)+"  ·  "+id+"  ·  "+report.driveOf(id));
                 rows.notifyDataSetChanged();
                 count.setText(visible.isEmpty()?"No matches. Try another search or filter.":
                     visible.size()+" of "+entries.size()+" games");

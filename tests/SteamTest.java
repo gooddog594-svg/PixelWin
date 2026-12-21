@@ -136,7 +136,16 @@ public class SteamTest {
         if(!SteamLibrary.installed(drive.toFile(),mappings).keySet().equals(java.util.Set.of("10","20","40"))
             || !SteamLibrary.hasGame(drive.toFile(),"40",mappings) || SteamLibrary.hasGame(drive.toFile(),"30",mappings)
             || SteamLibrary.hasGame(drive.toFile(),"40"))throw new AssertionError("drive mapping");
+        var drives=new SteamLibrary.LibraryReport();
+        Files.writeString(mappedApps.resolve("appmanifest_10.acf"),String.format(sample,"10","4"));
+        SteamLibrary.catalog(drive.toFile(),mappings,drives);
+        if(!drives.driveOf("40").equals("D:") || !drives.driveOf("10").equals("C:") || !drives.warning().isEmpty())
+            throw new AssertionError("drive labels "+drives.warning());
         Files.move(shared,test.resolve("disconnected"));
+        SteamLibrary.catalog(drive.toFile(),mappings,drives);
+        if(!drives.driveOf("40").isEmpty() || !drives.warning().contains("D:") || drives.warning().contains("Z:"))
+            throw new AssertionError("stale drive report");
+        System.out.println("Drive labels, duplicate games and disconnected library warnings passed");
         if(SteamLibrary.hasGame(drive.toFile(),"40",mappings) || !SteamLibrary.hasGame(drive.toFile(),"20",mappings))
             throw new AssertionError("disconnected drive");
         System.out.println("Mapped Steam library, shortcut, link confinement and drive disconnect passed");
