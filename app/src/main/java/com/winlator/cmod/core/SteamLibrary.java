@@ -253,6 +253,14 @@ public final class SteamLibrary {
         return fallback;
     }
 
+    public static String startupReport(String target, String step, String warning, boolean diagnostics) {
+        String label = "desktop".equals(target) ? "Windows desktop" :
+            "setup".equals(target) ? "Steam setup" : "steam".equals(target) ? "Steam" :
+            steamSession(target) ? "Steam game " + target.substring(5) : "Windows application";
+        String detail = warning.length() <= 2000 ? warning : warning.substring(0, 2000) + "…";
+        return label + (diagnostics ? " · Diagnostic launch" : "") + "\n" + step + "\n\n" + detail;
+    }
+
     public static boolean steamSession(String target) {
         return "setup".equals(target) || "steam".equals(target)
             || (target != null && target.startsWith("game:") && valid(target.substring(5)));

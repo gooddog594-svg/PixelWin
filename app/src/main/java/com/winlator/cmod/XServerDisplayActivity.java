@@ -219,8 +219,25 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         if (!firstFrame) showStartupWarning("No application window appeared in 90 seconds.\nLast step: " + startupStep, true);
     };
 
+    private boolean recordedLaunchError;
+
+    private void rememberWarning(String message, boolean timeout) {
+        String target = getIntent().getStringExtra("pixelwin");
+        int id = getIntent().getIntExtra("container_id", 0);
+        if (target == null || id <= 0 || (timeout && recordedLaunchError)) return;
+        if (!timeout) recordedLaunchError = true;
+        String report = com.winlator.cmod.core.SteamLibrary.startupReport(target, startupStep, message,
+            getIntent().getBooleanExtra("steam_diagnostics", false));
+        getSharedPreferences("startup", 0).edit()
+            .putString("warning:" + id, report)
+            .putLong("warningTime:" + id, System.currentTimeMillis())
+            .putString("warningVersion:" + id, getString(R.string.pixelwin_version))
+            .apply();
+    }
+
     private void showStartupWarning(String message, boolean timeout) {
         if (isDestroyed() || isFinishing() || closingSession || (timeout && firstFrame)) return;
+        rememberWarning(timeout ? "No application window appeared in 90 seconds." : message, timeout);
         routeHandler.removeCallbacks(checkFirstFrame);
         if (startupWarning != null) startupWarning.dismiss();
         if (preloaderDialog != null) preloaderDialog.close();
@@ -783,6 +800,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     Log.e("PixelWin", "Session startup failed", e);
                     runOnUiThread(() -> {
                         if (closingSession || isDestroyed() || isFinishing()) return;
+                        rememberWarning(e.toString(), false);
                         routeHandler.removeCallbacks(checkFirstFrame);
                         if (startupWarning != null) startupWarning.dismiss();
                         preloaderDialog.close();

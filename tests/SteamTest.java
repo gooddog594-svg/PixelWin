@@ -37,6 +37,13 @@ public class SteamTest {
         || !SteamLibrary.filterGames(catalog,stars,"",true).equals(java.util.List.of("30"))
         || !SteamLibrary.filterGames(catalog,stars,"Alpha",true).isEmpty())
         throw new AssertionError("Steam search and favourite ordering");
+    String savedWarning=SteamLibrary.startupReport("game:10","Preparing audio","Exit code 17",true);
+    if(!savedWarning.equals("Steam game 10 · Diagnostic launch\nPreparing audio\n\nExit code 17"))
+        throw new AssertionError(savedWarning);
+    String bounded=SteamLibrary.startupReport("game:bad-input","Starting","x".repeat(5000),false);
+    if(bounded.contains("bad-input") || bounded.length()>2100 || !bounded.endsWith("…"))
+        throw new AssertionError("startup warning bounds");
+    System.out.println("Startup warning labels, stage, exit code and length checks passed");
     String[] logs={"", "No space left on device", "Failed to load SteamUI.dll",
         "001:err:module:import_dll Library missing", "VK_ERROR_INITIALIZATION_FAILED", "Steam started"};
     String[] hints={"No output","Storage","Steam reported","Wine reported","A Vulkan","No recognised"};

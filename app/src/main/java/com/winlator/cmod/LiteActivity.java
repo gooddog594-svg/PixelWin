@@ -120,11 +120,34 @@ public final class LiteActivity extends AppCompatActivity {
     private boolean steamInstalled(){
         return com.winlator.cmod.core.SteamLibrary.client(drive(""))!=null;
     }
+    private void showLastWarning(){
+        SharedPreferences prefs=getSharedPreferences("startup",0);
+        int id=lite.id;
+        String report=prefs.getString("warning:"+id,"");
+        String date=java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(
+            prefs.getLong("warningTime:"+id,0)));
+        TextView details=new TextView(this);
+        details.setTextIsSelectable(true);
+        details.setPadding(dp(20),dp(12),dp(20),dp(12));
+        details.setText(date+" · PixelWin "+prefs.getString("warningVersion:"+id,"")
+            +"\nEnvironment #"+id+"\n\n"+report
+            +"\n\nThis warning may be from an earlier session. Review file paths before sharing.");
+        ScrollView scroll=new ScrollView(this);
+        scroll.addView(details);
+        new AlertDialog.Builder(this).setTitle("Last startup warning").setView(scroll)
+            .setNegativeButton("Close",null)
+            .setNeutralButton("Clear warning",(d,w)->{
+                prefs.edit().remove("warning:"+id).remove("warningTime:"+id)
+                    .remove("warningVersion:"+id).apply();
+                home();
+            }).show();
+    }
+
     private void startPreferredSession(){
         SharedPreferences startup=getSharedPreferences("startup",0);
         if(startup.getBoolean("pauseOnce",false)){
             startup.edit().remove("pauseOnce").apply();
-            status.setText("Automatic startup paused after a launch problem. Check Steam troubleshooting.");
+            status.setText("Automatic startup paused. Open Last startup warning for details.");
             return;
         }
         int choice=getPreferences(0).getInt("boot",0);
@@ -263,6 +286,8 @@ public final class LiteActivity extends AppCompatActivity {
             int ceiling=getSharedPreferences("output",0).getInt("ceiling",1080);
             row(lite.getScreenSize()+"  →  up to "+ceiling+"p  ·  FEX",14,MINT);
             boolean installed=steamInstalled();
+            if(getSharedPreferences("startup",0).contains("warning:"+lite.id))
+                action("Last startup warning",false,this::showLastWarning);
             int boot=getPreferences(0).getInt("boot",0);
             action("Boot Windows 10-style desktop",true,()->launch("desktop"));
             action("On startup   ·   "+(boot==1?"Desktop":boot==2 && installed?"Steam":"Launcher"),false,this::launcherOptions);
