@@ -23,13 +23,15 @@ import java.util.regex.Pattern;
 public abstract class WineUtils {
     public static void createDosdevicesSymlinks(Container container) {
         String dosdevicesPath = (new File(container.getRootDir(), ".wine/dosdevices")).getPath();
+        WineDrive.ensureC(container.getRootDir());
         File[] files = (new File(dosdevicesPath)).listFiles();
-        if (files != null) for (File file : files) if (file.getName().matches("[a-z]:")) file.delete();
+        if (files != null) for (File file : files) if (file.getName().matches("[abd-z]:") && java.nio.file.Files.isSymbolicLink(file.toPath())) file.delete();
 
-        FileUtils.symlink("../drive_c", dosdevicesPath+"/c:");
+
         FileUtils.symlink(container.getRootDir().getPath() + "/../..", dosdevicesPath+"/z:");
 
         for (String[] drive : container.drivesIterator()) {
+            if ("c".equalsIgnoreCase(drive[0])) continue;
             File linkTarget = new File(drive[1]);
             String path = linkTarget.getAbsolutePath();
             if (!linkTarget.isDirectory() && path.endsWith("/com.winlator.cmod/storage")) {
