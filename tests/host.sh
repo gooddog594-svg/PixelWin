@@ -7,7 +7,7 @@ trap 'rm -rf "$out"' EXIT
 core=app/src/main/java/com/winlator/cmod/core
 sources=(
     Callback LaunchMonitor LiteRecovery OutputScale RuntimeFiles RuntimePack
-    SteamLibrary Transfer WineDrive WineLog WineProcesses
+    StartupCheck SteamLibrary Transfer WineDrive WineLog WineProcesses
 )
 files=()
 for name in "${sources[@]}"; do files+=("$core/$name.java"); done

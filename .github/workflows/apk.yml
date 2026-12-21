@@ -1,11 +1,46 @@
 name: PixelWin Android
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      check_runtime:
+        description: "Verify the pinned runtime and Steam installer downloads"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
   group: pixelwin-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  runtime:
+    if: (github.event_name == 'workflow_dispatch' && inputs.check_runtime) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[check runtime]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check pinned runtime archive and installation layout without executing guest code
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 2 --max-time 300 --max-filesize 699660031 \
+            https://github.com/coffincolors/winlator/releases/download/cmod_v13.1/Winlator-Cmod-v13.1.1.apk -o "$RUNNER_TEMP/runtime.apk"
+          python3 tests/runtime.py "$RUNNER_TEMP/runtime.apk"
+          bash tests/host.sh "$RUNNER_TEMP/runtime.apk"
+      - name: Check Valve installer against the pinned build without running it
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 2 --max-time 60 --max-filesize 16777216 \
+            https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe -o "$RUNNER_TEMP/SteamSetup.exe"
+          javac -d "$RUNNER_TEMP" tests/TransferTest.java app/src/main/java/com/winlator/cmod/core/Transfer.java
+          java -cp "$RUNNER_TEMP" TransferTest "$RUNNER_TEMP/SteamSetup.exe"
   build:
     if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
     runs-on: ubuntu-latest
@@ -60,6 +95,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tests
       - uses: actions/download-artifact@v4
         with:
           name: PixelWin-arm64
@@ -68,7 +107,11 @@ jobs:
           set -eo pipefail
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/35.0.0:$PATH"
-          sdkmanager "emulator" "system-images;android-37.0;google_apis;x86_64" "build-tools;35.0.0" >/dev/null
+          for attempt in 1 2 3; do
+            if sdkmanager "emulator" "system-images;android-37.0;google_apis;x86_64" "build-tools;35.0.0" >/dev/null; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 5
+          done
           sudo setfacl -m u:"$(id -un)":rw /dev/kvm || sudo chown "$(id -un)" /dev/kvm
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
           mkdir -p "$ANDROID_AVD_HOME"
@@ -87,18 +130,4 @@ jobs:
           adb shell input keyevent 82
           adb install -r PixelWin-arm64.apk
           adb shell am start -W -n com.winlator.cmod/.LiteActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER
-          sleep 4
-          adb shell uiautomator dump /sdcard/launcher.xml
-          adb exec-out cat /sdcard/launcher.xml > launcher.xml
-          grep -q 'Set up PixelWin Lite' launcher.xml || (head -c 3000 launcher.xml; exit 1)
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET, re, subprocess
-          node=ET.parse('launcher.xml').find(".//node[@text='Set up PixelWin Lite']")
-          x,y,r,b=map(int,re.findall(r'[0-9]+',node.attrib['bounds']))
-          subprocess.run(['adb','shell','input','tap',str((x+r)//2),str((y+b)//2)],check=True)
-          PY
-          sleep 1
-          adb shell uiautomator dump /sdcard/options.xml
-          adb exec-out cat /sdcard/options.xml > options.xml
-          grep -q 'Lite setup' options.xml
-          grep -qi 'choose file' options.xml
+          python3 tests/launcher.py

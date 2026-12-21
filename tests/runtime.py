@@ -20,6 +20,14 @@ with zipfile.ZipFile(path) as z:
         with z.open('assets/'+name) as src:
             data=src if name.endswith('txz') else io.BytesIO(subprocess.check_output(['zstd','-dc'],input=src.read()))
             with tarfile.open(fileobj=data,mode='r|*') as archive:
-                names={e.name.removeprefix('./') for e in archive}
-            for suffix in expected: assert any(p==suffix or p.endswith('/'+suffix) for p in names),(name,suffix)
+                names={}
+                for entry in archive:
+                    key=entry.name.removeprefix('./').rstrip('/')
+                    names[key]=(entry.size,entry.issym(),entry.isdir())
+            for key in expected:
+                assert key in names,(name,key,[p for p in names if p.endswith('/'+key)])
+                size,link,directory=names[key]
+                if not directory:
+                    assert size>0 or link,(name,key,'empty')
+                print('Checked',name,key,'link' if link else size,flush=True)
             print(name,len(names),'entries',flush=True)

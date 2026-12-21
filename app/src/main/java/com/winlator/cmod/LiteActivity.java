@@ -11,6 +11,8 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.preference.PreferenceManager;
 import com.winlator.cmod.container.*;
 import com.winlator.cmod.contents.ContentsManager;
+import com.winlator.cmod.core.StartupCheck;
+import com.winlator.cmod.core.DefaultVersion;
 import com.winlator.cmod.core.RuntimeStore;
 import com.winlator.cmod.core.RuntimePack;
 import com.winlator.cmod.core.LiteRecovery;
@@ -281,6 +283,7 @@ public final class LiteActivity extends AppCompatActivity {
             if(savedId>0 && !problem.isEmpty())row(problem,14,GRAY);
             if(savedId>0)row("Repair checks the runtime and reconnects your saved environment when available.",15,MINT);
             action(savedId>0?"Repair PixelWin Lite":"Set up PixelWin Lite",true,this::setupOptions);
+            action("Check startup files",false,this::checkStartupFiles);
             row("Experimental build. Steam and games are untested. Only run software you trust. Windows programs share this app’s files.",14,GRAY);
         }else{
             if(!getPreferences(0).getBoolean("win10-"+lite.id,false)){
@@ -302,6 +305,7 @@ public final class LiteActivity extends AppCompatActivity {
                 action("Last startup warning",false,this::showLastWarning);
             int boot=getPreferences(0).getInt("boot",0);
             action("Boot Windows 10-style desktop",true,()->launch("desktop"));
+            action("Check startup files",false,this::checkStartupFiles);
             action("On startup   ·   "+(boot==1?"Desktop":boot==2 && installed?"Steam":"Launcher"),false,this::launcherOptions);
             PowerManager power=getSystemService(PowerManager.class);
             action("Quick graphics presets",false,()->new AlertDialog.Builder(this)
@@ -832,6 +836,49 @@ public final class LiteActivity extends AppCompatActivity {
         });
         status.setText("Optimising storage… Keep PixelWin open.");
     }
+    private void checkStartupFiles(){
+        int selected=getPreferences(0).getInt("lite",-1);
+        File pack=RuntimeStore.file(this);
+        ImageFs image=ImageFs.find(this);
+        String[] report=new String[1];
+        task(()->{
+            Container current=selected>0?new ContainerManager(this).getContainerById(selected):null;
+            boolean bundled=current!=null && "fexcore".equalsIgnoreCase(current.getEmulator())
+                && DefaultVersion.FEXCORE.equals(current.getFEXCoreVersion())
+                && "wrapper".equalsIgnoreCase(current.getGraphicsDriver())
+                && "dxvk".equalsIgnoreCase(current.getDXWrapper())
+                && current.getDXWrapperConfig()!=null
+                && java.util.Arrays.asList(current.getDXWrapperConfig().split(",")).contains("version="+DefaultVersion.DXVK);
+            String check=StartupCheck.inspect(image.getRootDir(),current==null?null:current.getRootDir(),
+                bundled,current!=null && current.getExtra("appVersion").isEmpty());
+            if(selected>0 && current==null)check+="\nEnvironment #"+selected+" could not be opened. Try Repair PixelWin Lite.";
+            report[0]="PixelWin "+getString(R.string.pixelwin_version)+" · Android "+Build.VERSION.RELEASE
+                +"\nFree storage · "+pack.getParentFile().getUsableSpace()/1000000+" MB\n\n"
+                +StartupCheck.archiveStatus(pack,RuntimeStore.SHA)+"\n\n"+check;
+        },()->{
+            status.setText("Startup check complete");
+            if(!foreground || isFinishing())return;
+            TextView body=new TextView(this);
+            body.setTextIsSelectable(true);
+            body.setPadding(dp(20),dp(12),dp(20),dp(12));
+            body.setText(report[0]);
+            ScrollView scroll=new ScrollView(this);
+            scroll.addView(body);
+            AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Startup files").setView(scroll)
+                .setNegativeButton("Close",null)
+                .setNeutralButton("Copy report",(d,w)->{
+                    android.content.ClipboardManager clipboard=getSystemService(android.content.ClipboardManager.class);
+                    if(clipboard!=null){
+                        clipboard.setPrimaryClip(ClipData.newPlainText("PixelWin startup",report[0]));
+                        status.setText("Copied startup report. No game names or raw logs included.");
+                    }
+                });
+            if(lite==null)dialog.setPositiveButton("Lite setup",(d,w)->setupOptions());
+            dialog.show();
+        });
+        status.setText("Checking Windows files and verifying the saved runtime…");
+    }
+
     void verifyArchive(){
         boolean[] valid={false};
         task(()->valid[0]=RuntimePack.verify(RuntimeStore.file(this),RuntimeStore.SHA),()->{

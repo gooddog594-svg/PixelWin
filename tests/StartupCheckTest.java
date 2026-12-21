@@ -1,0 +1,54 @@
+import com.winlator.cmod.core.StartupCheck;
+import java.io.File;
+import java.nio.file.*;
+import java.util.Comparator;
+
+public class StartupCheckTest {
+    private static void contains(String report, String token) {
+        if (!report.contains(token)) throw new AssertionError(token + " missing from " + report);
+    }
+    public static void main(String[] args) throws Exception {
+        Path root=Files.createTempDirectory("pixelwin test private");
+        try {
+            Path pack=root.resolve("pack.zip");
+            contains(StartupCheck.archiveStatus(pack.toFile(),"invalid"),"not installed");
+            Files.write(root.resolve("pack.zip.partial"),new byte[300]);
+            contains(StartupCheck.archiveStatus(pack.toFile(),"invalid"),"Resume Lite setup");
+            Files.writeString(pack,"damaged");
+            contains(StartupCheck.archiveStatus(pack.toFile(),"invalid"),"failed verification");
+            File image=root.resolve("image").toFile();
+            contains(StartupCheck.inspect(image,null,true,false),"not installed");
+            for(String path:StartupCheck.requiredFiles()) {
+                File file=new File(image,path);
+                Files.createDirectories(file.getParentFile().toPath());
+                Files.writeString(file.toPath(),"fixture");
+                if (path.contains("/bin/")) {
+                    contains(StartupCheck.runtimeIssues(image),"not executable");
+                    if (!file.setExecutable(true,true)) throw new AssertionError("chmod");
+                }
+            }
+            if(!StartupCheck.runtimeIssues(image).isEmpty())throw new AssertionError("healthy image");
+            Path env=root.resolve("private name");
+            Path prefix=env.resolve(".wine");
+            Files.createDirectories(prefix.resolve("drive_c/windows"));
+            Files.writeString(env.resolve(".container"),"{}");
+            String first=StartupCheck.inspect(image,env.toFile(),true,true);
+            contains(first,"first launch");
+            contains(first,"No usable client");
+            if(first.contains("private name") || first.contains(root.toString()))throw new AssertionError(first);
+            Files.createDirectories(prefix.resolve("dosdevices"));
+            Files.createSymbolicLink(prefix.resolve("dosdevices/c:"),Paths.get("../drive_c"));
+            String installed=StartupCheck.inspect(image,env.toFile(),true,false);
+            contains(installed,"C: linked");
+            contains(installed,"FEX");
+            contains(installed,"DXVK");
+            contains(installed,"wfm.exe");
+            contains(StartupCheck.inspect(image,env.toFile(),false,false),"Custom component");
+            System.out.println("Offline startup, archive, component, permission and privacy checks passed");
+        } finally {
+            try(var paths=Files.walk(root)){
+                for(Path p:paths.sorted(Comparator.reverseOrder()).toList())Files.delete(p);
+            }
+        }
+    }
+}
