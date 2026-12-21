@@ -354,7 +354,7 @@ public final class LiteActivity extends AppCompatActivity {
                 action("Steam troubleshooting",false,()->{
                     File rootC=drive("");
                     String[] report=new String[1];
-                    task(()->report[0]=com.winlator.cmod.core.SteamLibrary.fileReport(rootC)
+                    task(()->report[0]=SteamLibrary.updateReport(rootC)+"\n\n"+SteamLibrary.fileReport(rootC)
                         +"\nFree storage  ·  "+rootC.getUsableSpace()/1000000+" MB\n\n"
                         +com.winlator.cmod.core.SteamLibrary.clientStatus(rootC),()->{
                         status.setText("Steam file check complete");

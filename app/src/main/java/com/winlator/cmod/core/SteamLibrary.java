@@ -317,6 +317,46 @@ public final class SteamLibrary {
         return "Recent Wine file errors\n• " + String.join("\n• ", latest)
             + "\n\nCheck the affected program’s folder. If files are missing, back up saves before running its original installer again.";
     }
+    // Keep raw updater output local. Only return fixed messages and the file timestamp.
+    public static String updateReport(File drive) {
+        File exe = client(drive);
+        if (exe == null) return "";
+        File logs = child(exe.getParentFile(), "logs");
+        if (Files.isSymbolicLink(logs.toPath())) return "Steam update log folder is linked. Skipped.";
+        File log = child(logs, "bootstrap_log.txt");
+        if (Files.isSymbolicLink(log.toPath()) || !log.isFile())
+            return "No local logs\\bootstrap_log.txt found. Steam may not have reached the updater.";
+        try (RandomAccessFile in = new RandomAccessFile(log, "r")) {
+            long size = in.length();
+            if (size == 0) return "Steam update log is empty.";
+            byte[] bytes = new byte[(int)Math.min(size,65536)];
+            in.seek(size-bytes.length);
+            in.readFully(bytes);
+            String[] lines = new String(bytes,StandardCharsets.UTF_8).toLowerCase(Locale.ROOT).split("\\r?\\n");
+            String hint = "No recognised updater result. Try a diagnostic launch.";
+            for (int i=lines.length-1; i>=0; i--) {
+                String line=lines[i];
+                if (line.contains("startup - updater built")) break;
+                if (line.contains("not enough disk space") || line.contains("no space left on device") || line.contains("disk full"))
+                    hint="Storage error. Free space on the phone and retry.";
+                else if (line.contains("access denied") || line.contains("permission denied") || line.contains("failed to write"))
+                    hint="File access error. Check the Steam folder and available storage.";
+                else if (line.contains("needs to be online") || line.contains("failed to download") || line.contains("download failed") || line.contains("failed to connect"))
+                    hint="Connection or download error. Check internet access and retry.";
+                else if (line.contains("verification failed") || line.contains("checksum mismatch"))
+                    hint="Update verification failed. Retry Steam’s update before reinstalling.";
+                else if (line.contains("verification complete") || line.contains("update complete") || line.contains("already up to date"))
+                    hint="An update or verification step completed. If Steam still closes, check the Wine log.";
+                else continue;
+                break;
+            }
+            return "Steam update log · " + java.text.DateFormat.getDateTimeInstance().format(new Date(log.lastModified()))
+                + "\nLast recognised result · " + hint;
+        } catch (IOException | SecurityException unavailable) {
+            return "Could not read Steam’s logs\\bootstrap_log.txt.";
+        }
+    }
+
     public static String diagnosticHint(String log) {
         if (log == null || log.trim().isEmpty()) return "No output captured. Run a diagnostic launch first.";
         String lower = log.toLowerCase(Locale.ROOT);
