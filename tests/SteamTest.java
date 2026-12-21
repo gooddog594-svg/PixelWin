@@ -141,6 +141,18 @@ public class SteamTest {
         SteamLibrary.catalog(drive.toFile(),mappings,drives);
         if(!drives.driveOf("40").equals("D:") || !drives.driveOf("10").equals("C:") || !drives.warning().isEmpty())
             throw new AssertionError("drive labels "+drives.warning());
+        Path manifest=mappedApps.resolve("appmanifest_40.acf");
+        Files.writeString(manifest,String.format(sample,"40","4")+"\"installdir\" \"My Game\"\n");
+        if(SteamLibrary.catalog(drive.toFile(),mappings,drives).containsKey("40") ||
+           !drives.warning().contains("D: · Test game") || SteamLibrary.hasGame(drive.toFile(),"40",mappings))
+            throw new AssertionError("missing folder");
+        Files.createDirectories(mappedApps.resolve("Common/my game"));
+        if(!SteamLibrary.catalog(drive.toFile(),mappings,drives).containsKey("40") || !drives.warning().isEmpty())
+            throw new AssertionError("restored folder");
+        Files.writeString(manifest,String.format(sample,"40","4")+"\"installdir\" \"..\"\n");
+        if(SteamLibrary.hasGame(drive.toFile(),"40",mappings))throw new AssertionError("invalid directory");
+        System.out.println("Missing, restored, mixed case and invalid game folders passed");
+        Files.writeString(manifest,String.format(sample,"40","4"));
         Files.move(shared,test.resolve("disconnected"));
         SteamLibrary.catalog(drive.toFile(),mappings,drives);
         if(!drives.driveOf("40").isEmpty() || !drives.warning().contains("D:") || drives.warning().contains("Z:"))

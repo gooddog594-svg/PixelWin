@@ -101,7 +101,7 @@ public final class LiteActivity extends AppCompatActivity {
             Iterable<String[]> mappedDrives=lite.drivesIterator();
             task(()->{
                 if(!com.winlator.cmod.core.SteamLibrary.hasGame(driveC,id,mappedDrives))
-                    throw new IOException("Game unavailable. Check Installed Steam games.");
+                    throw new IOException("Game unavailable. Open Installed Steam games to check for missing folders or drives.");
             },()->{
                 if(!isFinishing() && foreground) launch("game:"+id);
                 else if(!isFinishing()) status.setText("Open Installed Steam games to launch.");
