@@ -16,16 +16,24 @@ public final class SteamLibrary {
         return matches != null && matches.length == 1 ? matches[0] : exact;
     }
 
+    private static File standardClient(File drive, String path) {
+        File folder = drive;
+        for (String part : path.split("/")) {
+            folder = child(folder, part);
+            if (Files.isSymbolicLink(folder.toPath())) return null;
+        }
+        File file = child(folder, "steam.exe");
+        return Files.isSymbolicLink(file.toPath()) ? null : file;
+    }
+
     public static String missingClient(File drive) {
         StringBuilder report = new StringBuilder("Steam could not start. Checked these locations:");
         String saved = savedPath(drive);
         if (!saved.isEmpty()) report.append("\nSaved location unavailable: ").append(saved);
         for (String path : CLIENTS) {
-            File folder = drive;
-            for (String part : path.split("/")) folder = child(folder, part);
-            File file = child(folder, "steam.exe");
+            File file = standardClient(drive, path);
             report.append("\nC:\\").append(path.replace('/', '\\')).append("\\steam.exe — ")
-                .append(!file.exists() ? "missing" : !file.isFile() ? "not a file" :
+                .append(file == null ? "symbolic link skipped" : !file.exists() ? "missing" : !file.isFile() ? "not a file" :
                     file.length() == 0 ? "empty" : !file.canRead() ? "unreadable" : Objects.toString(imageProblem(file), "present"));
         }
         return report.append("\n\nSteamSetup.exe is the installer. Finish setup in one of these folders on the Lite C: drive.").toString();
@@ -242,10 +250,9 @@ public final class SteamLibrary {
         }
         File fallback = null;
         for (String path : CLIENTS) {
-            File dir = drive;
-            for (String part : path.split("/")) dir = child(dir, part);
-            File exe = child(dir, "steam.exe");
-            if (!readable(exe) || imageProblem(exe) != null) continue;
+            File exe = standardClient(drive, path);
+            if (exe == null || !readable(exe) || imageProblem(exe) != null) continue;
+            File dir = exe.getParentFile();
             if (usableUI(dir)) return exe;
             if (fallback == null) fallback = exe;
         }
@@ -373,15 +380,30 @@ public final class SteamLibrary {
         return "steamui.dll is present (" + ui.length() + " bytes). If it fails to load, check Wine DLL diagnostics.";
     }
 
+    public static final class SteamLaunch {
+        public final String command;
+        public final File directory;
+
+        private SteamLaunch(String command, File directory) {
+            this.command = command;
+            this.directory = directory;
+        }
+    }
+
     public static String command(File drive, String target) {
+        return launch(drive, target).command;
+    }
+
+    // Resolve once so a changed preference cannot pair one client with another folder.
+    public static SteamLaunch launch(File drive, String target) {
         File exe = client(drive);
         if (exe == null) throw new IllegalStateException(missingClient(drive));
         String relative = drive.toPath().relativize(exe.toPath()).toString().replace('/', '\\');
         // ProcessHelper consumes backslash-space and preserves literal quotes.
         String command = ("C:\\" + relative).replace(" ", "\\ ");
-        if ("steam".equals(target)) return command;
+        if ("steam".equals(target)) return new SteamLaunch(command, exe.getParentFile());
         if (target != null && target.startsWith("game:") && valid(target.substring(5)))
-            return command + " -applaunch " + target.substring(5);
+            return new SteamLaunch(command + " -applaunch " + target.substring(5), exe.getParentFile());
         throw new IllegalArgumentException("Invalid Steam target");
     }
 

@@ -2825,8 +2825,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             else if ("probe".equals(launch)) args = "\"C:\\PixelProbe.exe\"";
             else if ("steam".equals(launch) || (launch!=null && launch.startsWith("game:")
                     && com.winlator.cmod.core.SteamLibrary.valid(launch.substring(5))))
-                args = com.winlator.cmod.core.SteamLibrary.command(
-                        new File(container.getRootDir(), ".wine/drive_c"),launch);
+            {
+                com.winlator.cmod.core.SteamLibrary.SteamLaunch steam =
+                    com.winlator.cmod.core.SteamLibrary.launch(new File(container.getRootDir(), ".wine/drive_c"), launch);
+                bionicLauncher.setSteamDirectory(steam.directory);
+                args = steam.command;
+            }
             else if ("import".equals(launch)) args = "\"C:\\PixelWin.exe\"";
             else if (envVars.has("EXTRA_EXEC_ARGS")) {
                 args += " " + envVars.get("EXTRA_EXEC_ARGS");

@@ -47,6 +47,11 @@ import java.util.List;
 
 public class BionicProgramLauncherComponent extends GuestProgramLauncherComponent {
     private String guestExecutable;
+    private File steamDirectory;
+
+    public void setSteamDirectory(File directory) {
+        steamDirectory = directory;
+    }
     private static int pid = -1;
     private String[] bindingPaths;
     private EnvVars envVars;
@@ -400,7 +405,8 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
             FileUtils.chmod(box64File, 0755);
         }
 
-        return ProcessHelper.exec(command, envVars.toStringArray(), rootDir, (status) -> {
+        File workingDir = steamDirectory != null && overriddenCommand.isEmpty() ? steamDirectory : rootDir;
+        return ProcessHelper.exec(command, envVars.toStringArray(), workingDir, (status) -> {
             synchronized (lock) {
                 pid = -1;
             }

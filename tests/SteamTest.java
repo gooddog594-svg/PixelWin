@@ -184,6 +184,12 @@ public class SteamTest {
             catch(java.io.IOException expected){}
         }
         if(!SteamLibrary.client(drive.toFile()).equals(custom.toFile()))throw new AssertionError("lost setting");
+        for(String target:new String[]{"steam","game:20"}){
+            var launch=SteamLibrary.launch(drive.toFile(),target);
+            if(!launch.directory.equals(custom.getParent().toFile()) ||
+                !launch.command.equals("C:\\My\\ Games\\Valve\\Steam.exe"+(target.equals("steam")?"":" -applaunch 20")))
+                throw new AssertionError("custom working directory "+launch.command);
+        }
         Files.write(custom.resolveSibling("steamUI.dll"),library(true));
         Files.writeString(custom.resolveSibling("SteamSetup.exe"),"installer");
         Files.createFile(Files.createDirectories(drive.resolve("empty")).resolve("steam.exe"));
@@ -207,6 +213,12 @@ public class SteamTest {
         System.out.println("C drive search, UI status, link exclusion and incomplete scan passed");
         Files.delete(custom);
         if(!SteamLibrary.client(drive.toFile()).equals(stub.toFile()))throw new AssertionError("stale path");
+        if(!SteamLibrary.launch(drive.toFile(),"steam").directory.equals(stub.getParent().toFile()))
+            throw new AssertionError("stale working directory");
+        Path linkedDrive=Files.createDirectories(test.resolve("linked-drive"));
+        Files.createSymbolicLink(linkedDrive.resolve("Steam"),stub.getParent());
+        if(SteamLibrary.client(linkedDrive.toFile())!=null)throw new AssertionError("linked working directory");
+        System.out.println("Steam, game, fallback and linked working directory checks passed");
         SteamLibrary.chooseClient(drive.toFile(),"");
         if(!SteamLibrary.savedPath(drive.toFile()).isEmpty())throw new AssertionError("reset");
         System.out.println("Custom locations, invalid paths, stale fallback and reset passed");
