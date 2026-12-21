@@ -1,6 +1,18 @@
-# PixelWin 0.1.20-dev · experimental ARM64 build
+# PixelWin 0.1.44-dev · experimental ARM64 build
 
-Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. No Android device was available for testing. Do not rely on the preview for important files or Steam credentials.
+Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. The launcher is tested on an Android 17 emulator without ARM guest libraries. A physical Pixel 8a, Wine, Steam sign-in and game launches still need device testing. Do not rely on the preview for important files or Steam credentials.
+
+## If PixelWin or Steam will not start
+
+1. Select **Check startup files**. The check verifies the saved archive and lists missing, empty or damaged startup files. A full archive check can take a moment. **Copy report** copies a summary without raw logs or game titles.
+2. If offered, choose **Repair PixelWin Lite**. When the existing runtime directories and version are intact, PixelWin can restore individual Wine and Linux startup files from the verified archive. Missing directories may require full setup. Keep a backup of important saves.
+3. If the desktop opens but Steam is missing, use **Search C: for Steam** or **Find Steam in other environments**. Choose the folder containing the installed `steam.exe`. The downloaded `SteamSetup.exe` is only the installer.
+4. Open **Last startup warning → Retry with logs**. Retrying Steam setup verifies the installer again and may download it. Retrying a game checks its installation and mapped drive first. The diagnostic run uses the virtual desktop and replaces the selected environment’s Wine log.
+5. After returning, open **View last Wine debug log** for missing DLL names and file errors. Check **Steam troubleshooting** for update failures. Review private details before sharing any logs.
+
+## Developer checks
+
+Run `bash tests/host.sh` with JDK 17 on Linux. Pass the pinned runtime APK as an optional argument for the full and compact archive tests. Enable the runtime check in the manual APK workflow to inspect the upstream archives and Valve installer without executing them. The separate launcher job exercises setup and diagnostics on Android 17.
 
 ## Changes in 0.1.20-dev
 
@@ -72,7 +84,7 @@ The minimum API is 34. The inherited target API 28 permits guest execution from 
 
 Setup retries extraction if the version marker is unreadable or key ARM64EC Wine files are absent. It preserves the home directory. A damaged prefix is skipped individually and its numeric ID stays reserved. This does not repair corrupted game data.
 
-Once the default Steam executable exists, Installed Steam games reads local appmanifest files under the default Steam installation and submits numeric IDs to Steam with -applaunch. External libraries and games that have never been installed are not listed. Six synthetic manifest cases passed on the host. Real Steam execution is unverified.
+Once the default Steam executable exists, Installed Steam games reads local appmanifest files under the default Steam installation and submits numeric IDs to Steam with -applaunch. Additional libraries can appear when their Windows drives are mapped and their game folders are accessible. Six synthetic manifest cases passed on the host. Real Steam execution is unverified.
 
 ## Changes in 0.1.2
 

@@ -18,6 +18,12 @@ public class SteamTest {
     return bytes;
  }
  public static void main(String[] args)throws Exception {
+    for(String target:new String[]{null,"import","probe","game:0","game:10 -bad","game:4294967296","winecfg"})
+        if(SteamLibrary.retryLabel(target)!=null)throw new AssertionError("unexpected retry "+target);
+    for(String target:new String[]{"desktop","setup","steam","game:10","game:4294967295"})
+        if(SteamLibrary.retryLabel(target)==null || !SteamLibrary.startupReport(target,"stage","failure",true)
+            .startsWith(SteamLibrary.retryLabel(target)+" · Diagnostic launch"))throw new AssertionError(target);
+    System.out.println("Desktop, verified setup, Steam and valid game retry labels passed");
     for(String target:new String[]{"game:10","steam","import","probe"}){
         if(!SteamLibrary.directLaunch(target,true,0) || SteamLibrary.directLaunch(target,false,0))
             throw new AssertionError(target);

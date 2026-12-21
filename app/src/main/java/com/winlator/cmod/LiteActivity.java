@@ -148,13 +148,28 @@ public final class LiteActivity extends AppCompatActivity {
                     .remove("warningVersion:"+id).apply();
                 home();
             });
-        if("desktop".equals(retry) || "steam".equals(retry))
+        String label=SteamLibrary.retryLabel(retry);
+        if(label!=null)
             warning.setPositiveButton("Retry with logs",(d,w)->new AlertDialog.Builder(this)
-                .setTitle("Retry "+("steam".equals(retry)?"Steam":"desktop")+"?")
-                .setMessage("This run uses the virtual desktop and replaces this environment’s Wine log. Your usual launch settings stay the same.")
+                .setTitle("Retry "+label+"?")
+                .setMessage(("setup".equals(retry)?"The Valve installer will be verified again and downloaded if needed. Back up saves before reinstalling.\n\n":"")
+                    +"This run uses the virtual desktop and replaces this environment’s Wine log. Your usual launch settings stay the same.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Retry",(dialog,which)->{
-                    if(lite!=null && lite.id==id)launch(retry,true);
+                    if(lite==null || lite.id!=id || busy)return;
+                    if("setup".equals(retry)){
+                        installSteam(true);
+                    }else if(retry.startsWith("game:")){
+                        File root=drive("");
+                        Iterable<String[]> drives=lite.drivesIterator();
+                        task(()->{
+                            if(!SteamLibrary.hasGame(root,retry.substring(5),drives))
+                                throw new IOException("Game unavailable. Check Installed Steam games and reconnect its drive.");
+                        },()->{
+                            if(lite!=null && lite.id==id && foreground)launch(retry,true);
+                            else status.setText("Retry from Last startup warning when ready.");
+                        });
+                    }else launch(retry,true);
                 }).show());
         warning.show();
     }
@@ -515,17 +530,18 @@ public final class LiteActivity extends AppCompatActivity {
     private static final int STEAM_PICK=110;
     private static final long STEAM_BYTES=2380800L;
     private static final String STEAM_HASH="7d3654531c32d941b8cae81c4137fc542172bfa9635f169cb392f245a0a12bcb";
-    private void steamSetupReady(){
+    private void steamSetupReady(boolean diagnostics){
         String key="pendingSetup:"+lite.id;
         if(foreground && !isFinishing()){
-            launch("setup");
+            launch("setup",diagnostics);
             getPreferences(0).edit().remove(key).apply();
         }else{
             // Resume through installSteam so the staged file is rechecked.
             getPreferences(0).edit().putBoolean(key,true).apply();
         }
     }
-    private void installSteam(){
+    private void installSteam(){installSteam(false);}
+    private void installSteam(boolean diagnostics){
         final long size=STEAM_BYTES;
         File target=drive("SteamSetup.exe");
         File cache=new File(getCacheDir(),"steam-7d365453.exe");
@@ -534,7 +550,7 @@ public final class LiteActivity extends AppCompatActivity {
             cache,target,size,STEAM_HASH,
             bytes->runOnUiThread(()->status.setText(bytes==size?"Preparing Steam setup…":
                 "Steam installer · "+(bytes*100/size)+"%"))),()->{
-            steamSetupReady();
+            steamSetupReady(diagnostics);
         });
     }
     private void libraryIssues(SteamLibrary.LibraryReport report){
@@ -779,7 +795,7 @@ public final class LiteActivity extends AppCompatActivity {
                     Transfer.copy(in,target,STEAM_BYTES,STEAM_HASH,this::progress);
                 }
             },()->{
-                steamSetupReady();
+                steamSetupReady(false);
             });
             return;
         }

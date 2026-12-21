@@ -232,7 +232,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             getIntent().getBooleanExtra("steam_diagnostics", false));
         getSharedPreferences("startup", 0).edit()
             .putString("warning:" + id, report)
-            .putString("retry:" + id, "desktop".equals(target) || "steam".equals(target) ? target : "")
+            .putString("retry:" + id, com.winlator.cmod.core.SteamLibrary.retryLabel(target) != null ? target : "")
             .putLong("warningTime:" + id, System.currentTimeMillis())
             .putString("warningVersion:" + id, getString(R.string.pixelwin_version))
             .apply();
