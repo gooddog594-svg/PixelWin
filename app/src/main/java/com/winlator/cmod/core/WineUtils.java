@@ -22,24 +22,18 @@ import java.util.regex.Pattern;
 
 public abstract class WineUtils {
     public static void createDosdevicesSymlinks(Container container) {
-        String dosdevicesPath = (new File(container.getRootDir(), ".wine/dosdevices")).getPath();
-        WineDrive.ensureC(container.getRootDir());
-        File[] files = (new File(dosdevicesPath)).listFiles();
-        if (files != null) for (File file : files) if (file.getName().matches("[abd-z]:") && java.nio.file.Files.isSymbolicLink(file.toPath())) file.delete();
-
-
-        FileUtils.symlink(container.getRootDir().getPath() + "/../..", dosdevicesPath+"/z:");
-
+        java.util.Map<String, File> targets = new java.util.LinkedHashMap<>();
         for (String[] drive : container.drivesIterator()) {
-            if ("c".equalsIgnoreCase(drive[0])) continue;
+            if (!drive[0].matches("[a-bA-Bd-yD-Y]") || !new File(drive[1]).isAbsolute()) continue;
             File linkTarget = new File(drive[1]);
             String path = linkTarget.getAbsolutePath();
             if (!linkTarget.isDirectory() && path.endsWith("/com.winlator.cmod/storage")) {
                 linkTarget.mkdirs();
                 FileUtils.chmod(linkTarget, 0771);
             }
-            FileUtils.symlink(path, dosdevicesPath+"/"+drive[0].toLowerCase(Locale.ENGLISH)+":");
+            targets.put(drive[0], linkTarget);
         }
+        WineDrive.sync(container.getRootDir(), targets);
     }
 
     private static void setWindowMetrics(WineRegistryEditor registryEditor) {

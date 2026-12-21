@@ -20,6 +20,19 @@ public class WineDriveTest {
                 if (!Files.isSameFile(link, drive)) throw new AssertionError();
             }
             Files.delete(link);
+            Path shared=Files.createDirectory(root.resolve("Shared Files"));
+            Path other=Files.createDirectory(root.resolve("Other"));
+            Path d=link.resolveSibling("d:");
+            Path e=link.resolveSibling("e:");
+            Files.writeString(e,"keep");
+            WineDrive.sync(root.toFile(),java.util.Map.of("D",shared.toFile(),"E",other.toFile(),"C",other.toFile()));
+            if(!Files.isSameFile(d,shared)||!Files.isSameFile(link,drive))throw new AssertionError();
+            WineDrive.sync(root.toFile(),java.util.Map.of("d",other.toFile()));
+            if(!Files.isSameFile(d,other))throw new AssertionError();
+            WineDrive.sync(root.toFile(),java.util.Map.of());
+            if(Files.isSymbolicLink(d)||!Files.readString(e).equals("keep")||!Files.exists(shared))throw new AssertionError();
+            Files.delete(link);
+            System.out.println("Shared drive creation, replacement, removal and reserved drive checks passed");
             Files.writeString(link, "preserve");
             expectFailure(root);
             if (!Files.readString(link).equals("preserve")) throw new AssertionError();
