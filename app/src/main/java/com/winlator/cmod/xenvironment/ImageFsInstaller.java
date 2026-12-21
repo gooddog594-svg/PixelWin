@@ -33,8 +33,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicLong;
 
 public abstract class ImageFsInstaller {
     public static final byte LATEST_VERSION = 24;
@@ -64,83 +62,100 @@ public abstract class ImageFsInstaller {
         return true;
     }
 
-    public static void installFromAssets(final AppCompatActivity activity) {
-        AppUtils.keepScreenOn(activity);
-        ImageFs imageFs = ImageFs.find(activity);
-        File rootDir = imageFs.getRootDir();
+    public static void installFromAssets(AppCompatActivity activity) {
+        installFromAssets(activity, null);
+    }
 
-        SettingsFragment.resetEmulatorsVersion(activity);
-
-        final DownloadProgressDialog dialog = new DownloadProgressDialog(activity);
-        dialog.show(R.string.installing_system_files);
-        Executors.newSingleThreadExecutor().execute(() -> {
-            clearRootDir(rootDir);
-            final byte compressionRatio = 22;
-            final long contentLength = (long)(FileUtils.getSize(activity, "imagefs.txz") * (100.0f / compressionRatio));
-            AtomicLong totalSizeRef = new AtomicLong();
-            AtomicLong lastPercent = new AtomicLong(-1);
-
-            boolean success = TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, activity, "imagefs.txz", rootDir, (file, size) -> {
-                if (size > 0) {
-                    long totalSize = totalSizeRef.addAndGet(size);
-                    final int progress = (int)Math.min(99, totalSize * 100 / Math.max(1, contentLength));
-                    if (lastPercent.getAndSet(progress) == progress) return file;
-                    activity.runOnUiThread(() -> dialog.setProgress(progress));
-                }
-                return file;
-            });
-
-            if (success && installWineFromAssets(activity)) {
-//                installGuestLibs(activity); // If evshim.tzst ends up being used
-                imageFs.createImgVersionFile(LATEST_VERSION);
-                resetContainerImgVersions(activity);
-            }
-            else AppUtils.showToast(activity, R.string.unable_to_install_system_files);
-
-            dialog.closeOnUiThread();
+    public static void installFromAssets(AppCompatActivity activity, Runnable done) {
+        installFromAssets(activity, done, message -> {
+            android.widget.Toast.makeText(activity, message, android.widget.Toast.LENGTH_LONG).show();
         });
     }
 
-    public static void installFromAssets(final AppCompatActivity activity, final Runnable onCompletion) {
+    public static void installFromAssets(AppCompatActivity activity, Runnable done,
+                                         java.util.function.Consumer<String> failed) {
         AppUtils.keepScreenOn(activity);
-        ImageFs imageFs = ImageFs.find(activity);
-        File rootDir = imageFs.getRootDir();
-
-        SettingsFragment.resetEmulatorsVersion(activity);
-
-        final DownloadProgressDialog dialog = new DownloadProgressDialog(activity);
+        ImageFs image = ImageFs.find(activity);
+        File root = image.getRootDir();
+        DownloadProgressDialog dialog = new DownloadProgressDialog(activity);
         dialog.show(R.string.installing_system_files);
-        Executors.newSingleThreadExecutor().execute(() -> {
-            clearRootDir(rootDir);
-            final byte compressionRatio = 24;
-            final long contentLength = (long)(FileUtils.getSize(activity, "imagefs.txz") * (100.0f / compressionRatio));
-            AtomicLong totalSizeRef = new AtomicLong();
-            AtomicLong lastPercent = new AtomicLong(-1);
+        new Thread(() -> {
+            String step = "Opening runtime archive";
+            String failure = null;
+            try (java.util.zip.ZipFile pack = new java.util.zip.ZipFile(
+                    com.winlator.cmod.core.RuntimeStore.file(activity))) {
+                java.util.Map<String, File> outputs = new java.util.LinkedHashMap<>();
+                outputs.put("imagefs.txz", root);
+                for (String version : activity.getResources().getStringArray(R.array.wine_entries))
+                    outputs.put(version + ".txz", new File(root, "opt/" + version));
 
-            boolean success = TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, activity, "imagefs.txz", rootDir, (file, size) -> {
-                if (size > 0) {
-                    long totalSize = totalSizeRef.addAndGet(size);
-                    final int progress = (int)Math.min(99, totalSize * 100 / Math.max(1, contentLength));
-                    if (lastPercent.getAndSet(progress) == progress) return file;
-                    activity.runOnUiThread(() -> dialog.setProgress(progress));
+                // Check all entries before clearing any installed files.
+                long total = 0;
+                for (String asset : outputs.keySet()) {
+                    step = "Checking " + asset;
+                    java.util.zip.ZipEntry entry = pack.getEntry("assets/" + asset);
+                    if (entry == null || entry.getSize() <= 0) throw new IOException("Missing or empty archive");
+                    total += entry.getSize();
                 }
-                return file;
-            });
-
-
-
-            if (success && installWineFromAssets(activity)) {
-//                installGuestLibs(activity); // If evshim.tzst ends up being used
-                imageFs.createImgVersionFile(LATEST_VERSION);
+                step = "Preparing runtime folders";
+                SettingsFragment.resetEmulatorsVersion(activity);
+                java.nio.file.Files.deleteIfExists(image.getImgVersionFile().toPath());
+                clearRootDir(root);
+                final long bytes = total;
+                long[] read = {0};
+                int[] last = {0};
+                for (String asset : outputs.keySet()) {
+                    step = "Installing " + asset;
+                    File destination = outputs.get(asset);
+                    if (!destination.isDirectory() && !destination.mkdirs())
+                        throw new IOException("Cannot create destination folder");
+                    try (InputStream stream = new java.io.FilterInputStream(
+                            pack.getInputStream(pack.getEntry("assets/" + asset))) {
+                        private void count(int n) {
+                            if (n <= 0) return;
+                            read[0] += n;
+                            int percent = (int)Math.min(99, read[0] * 100 / bytes);
+                            if (percent <= last[0]) return;
+                            last[0] = percent;
+                            activity.runOnUiThread(() -> {
+                                if (!activity.isDestroyed()) dialog.setProgress(percent);
+                            });
+                        }
+                        @Override public int read() throws IOException {
+                            int value = super.read();
+                            if (value >= 0) count(1);
+                            return value;
+                        }
+                        @Override public int read(byte[] buffer, int offset, int length) throws IOException {
+                            int n = super.read(buffer, offset, length);
+                            count(n);
+                            return n;
+                        }
+                    }) {
+                        if (!TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, stream, destination))
+                            throw new IOException("Extraction failed. Check free storage and retry setup.");
+                    }
+                }
+                step = "Checking installed files";
+                String issues = com.winlator.cmod.core.StartupCheck.runtimeIssues(root);
+                if (!issues.isEmpty()) throw new IOException(issues);
+                step = "Saving runtime version";
                 resetContainerImgVersions(activity);
+                image.createImgVersionFile(LATEST_VERSION);
+                if (image.getVersion() != LATEST_VERSION) throw new IOException("Cannot save .img_version");
+            } catch (Exception e) {
+                Log.e("ImageFsInstaller", step, e);
+                failure = step + " — " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            } finally {
+                String error = failure;
+                activity.runOnUiThread(() -> {
+                    dialog.close();
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    if (error != null) failed.accept(error);
+                    else if (done != null) done.run();
+                });
             }
-            else AppUtils.showToast(activity, R.string.unable_to_install_system_files);
-
-            dialog.closeOnUiThread();
-            if (onCompletion != null) {
-                activity.runOnUiThread(onCompletion);
-            }
-        });
+        }, "PixelWin-install").start();
     }
 
     public static void installIfNeeded(final AppCompatActivity activity) {
@@ -149,12 +164,18 @@ public abstract class ImageFsInstaller {
     }
 
     public static void installIfNeeded(final AppCompatActivity activity, final Runnable onCompletion) {
+        installIfNeeded(activity, onCompletion, message ->
+            android.widget.Toast.makeText(activity, message, android.widget.Toast.LENGTH_LONG).show());
+    }
+
+    public static void installIfNeeded(AppCompatActivity activity, Runnable onCompletion,
+                                       java.util.function.Consumer<String> failed) {
         ImageFs imageFs = ImageFs.find(activity);
 
         // Fresh Install. The imagefs is not valid/doesn't exist.
         if (!imageFs.isValid()) {
             // Silently install without showing a warning dialog.
-            installFromAssets(activity, onCompletion);
+            installFromAssets(activity, onCompletion, failed);
         }
         // Update. The imagefs exists but is an old version.
         else if (imageFs.getVersion() < LATEST_VERSION) {
@@ -172,7 +193,7 @@ public abstract class ImageFsInstaller {
                     .setMessage(formattedMessage)
                     .setCancelable(false)
                     .setPositiveButton("Continue", (dialog, which) -> {
-                        installFromAssets(activity, onCompletion);
+                        installFromAssets(activity, onCompletion, failed);
                     })
                     .show();
         }
@@ -199,6 +220,10 @@ public abstract class ImageFsInstaller {
                 for (File file : files) {
                     if (file.isDirectory()) {
                         String name = file.getName();
+                        if (name.equals("opt") && !java.nio.file.Files.isSymbolicLink(file.toPath())) {
+                            clearOptDir(file);
+                            continue;
+                        }
                         if (name.equals("home")) {
                             continue;
                         }

@@ -959,8 +959,8 @@ public final class LiteActivity extends AppCompatActivity {
             busy=true;status.setText("Installing Proton and Linux…");
             ImageFs img=ImageFs.find(this);
             if(img.isValid() && (!intact(img)||img.getVersion()==0))
-                ImageFsInstaller.installFromAssets(this,this::create);
-            else ImageFsInstaller.installIfNeeded(this,this::create);
+                ImageFsInstaller.installFromAssets(this,this::create,this::error);
+            else ImageFsInstaller.installIfNeeded(this,this::create,this::error);
         });
     }
     private String environmentLabel(Container c){
