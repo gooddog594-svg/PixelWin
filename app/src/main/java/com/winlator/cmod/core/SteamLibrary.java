@@ -446,6 +446,17 @@ public final class SteamLibrary {
         private final Set<String> missing = new TreeSet<>();
 
         private final Map<String,String> absent = new TreeMap<>();
+        private final Map<String,String> folders = new TreeMap<>();
+        public String details() {
+            StringBuilder text = new StringBuilder();
+            if (!missing.isEmpty()) text.append("Unavailable libraries · ").append(String.join(", ",missing))
+                .append("\nReconnect the drive or check Steam Storage settings.\n\n");
+            for (String id : absent.keySet())
+                text.append(absent.get(id)).append(" · App ID ").append(id).append("\n")
+                    .append(folders.get(id)).append("\n\n");
+            if (!absent.isEmpty()) text.append("Check the expected folders above. In Steam, open the game’s Properties → Installed Files → Verify integrity of game files.");
+            return text.toString().trim();
+        }
         public String driveOf(String id) { return drives.getOrDefault(id, ""); }
         public String warning() {
             String note = missing.isEmpty() ? "" : "Unavailable Steam libraries · " + String.join(", ",missing)
@@ -460,6 +471,7 @@ public final class SteamLibrary {
         report.drives.clear();
         report.missing.clear();
         report.absent.clear();
+        report.folders.clear();
         return installed(drive,null,mappings,report);
     }
 
@@ -471,7 +483,7 @@ public final class SteamLibrary {
         File exe = client(drive);
         if (exe == null) return Collections.emptyMap();
         File primary = child(exe.getParentFile(), "steamapps");
-        Map<String,String> games = scan(primary,wanted,report,"C:");
+        Map<String,String> games = scan(primary,wanted,report,"C:",drive);
         for (String id : games.keySet()) report.drives.put(id,"C:");
         if (wanted!=null && !games.isEmpty()) return games;
         File index = child(primary, "libraryfolders.vdf");
@@ -519,7 +531,7 @@ public final class SteamLibrary {
                     File apps = child(library,"steamapps").getCanonicalFile();
                     if (apps.toPath().startsWith(root.toPath()) && seen.add(apps)) {
                         if (!apps.isDirectory() || !apps.canRead()) report.missing.add(letter+":");
-                        else scan(apps,wanted,report,letter+":").forEach((id,title)->{
+                        else scan(apps,wanted,report,letter+":",root).forEach((id,title)->{
                             games.putIfAbsent(id,title);
                             report.drives.putIfAbsent(id,letter+":");
                         });
@@ -549,10 +561,10 @@ public final class SteamLibrary {
     }
 
     public static Map<String,String> scan(File folder){
-        return scan(folder,null,new LibraryReport(),"C:");
+        return scan(folder,null,new LibraryReport(),"C:",folder);
     }
 
-    private static Map<String,String> scan(File folder,String wanted,LibraryReport report,String drive){
+    private static Map<String,String> scan(File folder,String wanted,LibraryReport report,String drive,File root){
         File common=child(folder,"common");
         Map<String,String> games=new TreeMap<>();
         File[] files=wanted!=null ? new File[]{new File(folder,"appmanifest_"+wanted+".acf")} : folder.listFiles((d,n)->n.matches("appmanifest_[0-9]{1,10}\\.acf"));
@@ -573,11 +585,16 @@ public final class SteamLibrary {
                         if(dir.equals(".") || dir.equals("..") || dir.contains("/") || dir.contains("\\") || dir.contains(":"))continue;
                         File game=child(common,dir);
                         if(!game.isDirectory() || !game.canRead()){
-                            if(!report.drives.containsKey(id))report.absent.putIfAbsent(id,drive+" · "+name);
+                            if(!report.drives.containsKey(id) && !report.absent.containsKey(id)){
+                                report.absent.put(id,drive+" · "+name);
+                                String relative=root.toPath().relativize(game.toPath()).toString().replace('/', '\\');
+                                report.folders.put(id,drive+"\\"+relative);
+                            }
                             continue;
                         }
                     }
                     report.absent.remove(id);
+                    report.folders.remove(id);
                     games.put(id,name);
                 }
             }catch(IOException|NumberFormatException ignored){}

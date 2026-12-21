@@ -538,6 +538,18 @@ public final class LiteActivity extends AppCompatActivity {
             steamSetupReady();
         });
     }
+    private void libraryIssues(SteamLibrary.LibraryReport report){
+        TextView details=new TextView(this);
+        details.setTextIsSelectable(true);
+        details.setPadding(dp(20),dp(12),dp(20),dp(12));
+        details.setText(report.details());
+        ScrollView scroll=new ScrollView(this);
+        scroll.addView(details);
+        new AlertDialog.Builder(this).setTitle("Steam library issues").setView(scroll)
+            .setPositiveButton("Rescan",(d,w)->games())
+            .setNegativeButton("Close",null).show();
+    }
+
     void games(){
         File folder=drive("");
         Iterable<String[]> mappedDrives=lite.drivesIterator();
@@ -547,8 +559,12 @@ public final class LiteActivity extends AppCompatActivity {
             .sorted(java.util.Map.Entry.comparingByValue(String.CASE_INSENSITIVE_ORDER))
             .forEachOrdered(e->entries.put(e.getKey(),e.getValue())),()->{
             home();
-            if(entries.isEmpty()){status.setText("No installed games found. "+(report.warning().isEmpty()?"Check Steam Storage settings.":report.warning()));return;}
             if(!foreground || isFinishing() || lite==null)return;
+            if(entries.isEmpty()){
+                status.setText("No installed games found. Check Steam Storage settings.");
+                if(!report.warning().isEmpty())libraryIssues(report);
+                return;
+            }
             SharedPreferences profiles=getSharedPreferences("profiles",0);
             java.util.Set<String> favourites=new java.util.HashSet<>();
             for(String id:entries.keySet())
@@ -595,8 +611,10 @@ public final class LiteActivity extends AppCompatActivity {
             });
             only.setOnCheckedChangeListener((button,checked)->refresh.run());
             refresh.run();
-            AlertDialog library=new AlertDialog.Builder(this).setTitle("Installed Steam games")
-                .setView(body).setNegativeButton("Close",null).create();
+            AlertDialog.Builder picker=new AlertDialog.Builder(this).setTitle("Installed Steam games")
+                .setView(body).setNegativeButton("Close",null);
+            if(!report.warning().isEmpty()) picker.setNeutralButton("Details",(d,w)->libraryIssues(report));
+            AlertDialog library=picker.create();
             list.setOnItemClickListener((parent,view,index,rowId)->{
                 if(index<0 || index>=visible.size())return;
                 String id=visible.get(index);

@@ -146,9 +146,18 @@ public class SteamTest {
         if(SteamLibrary.catalog(drive.toFile(),mappings,drives).containsKey("40") ||
            !drives.warning().contains("D: · Test game") || SteamLibrary.hasGame(drive.toFile(),"40",mappings))
             throw new AssertionError("missing folder");
+        Path second=mappedApps.resolve("appmanifest_50.acf");
+        Files.writeString(second,String.format(sample,"50","4")+"\"installdir\" \"Second Game\"\n");
+        SteamLibrary.catalog(drive.toFile(),mappings,drives);
+        String issues=drives.details();
+        if(!issues.contains("App ID 40") || !issues.contains("App ID 50") ||
+            !issues.contains("D:\\Library\\SteamApps\\common\\My Game") || !issues.contains("Second Game") ||
+            issues.contains(test.toString()))throw new AssertionError(issues);
+        Files.delete(second);
         Files.createDirectories(mappedApps.resolve("Common/my game"));
         if(!SteamLibrary.catalog(drive.toFile(),mappings,drives).containsKey("40") || !drives.warning().isEmpty())
             throw new AssertionError("restored folder");
+        if(!drives.details().isEmpty())throw new AssertionError("stale details");
         Files.writeString(manifest,String.format(sample,"40","4")+"\"installdir\" \"..\"\n");
         if(SteamLibrary.hasGame(drive.toFile(),"40",mappings))throw new AssertionError("invalid directory");
         System.out.println("Missing, restored, mixed case and invalid game folders passed");
