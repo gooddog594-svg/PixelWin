@@ -98,8 +98,9 @@ public final class LiteActivity extends AppCompatActivity {
             String id=pendingGame;
             pendingGame=null;
             File driveC=drive("");
+            Iterable<String[]> mappedDrives=lite.drivesIterator();
             task(()->{
-                if(!com.winlator.cmod.core.SteamLibrary.hasGame(driveC,id))
+                if(!com.winlator.cmod.core.SteamLibrary.hasGame(driveC,id,mappedDrives))
                     throw new IOException("Game unavailable. Check Installed Steam games.");
             },()->{
                 if(!isFinishing() && foreground) launch("game:"+id);
@@ -539,12 +540,13 @@ public final class LiteActivity extends AppCompatActivity {
     }
     void games(){
         File folder=drive("");
+        Iterable<String[]> mappedDrives=lite.drivesIterator();
         java.util.Map<String,String> entries=new java.util.LinkedHashMap<>();
-        task(()->com.winlator.cmod.core.SteamLibrary.installed(folder).entrySet().stream()
+        task(()->com.winlator.cmod.core.SteamLibrary.installed(folder,mappedDrives).entrySet().stream()
             .sorted(java.util.Map.Entry.comparingByValue(String.CASE_INSENSITIVE_ORDER))
             .forEachOrdered(e->entries.put(e.getKey(),e.getValue())),()->{
             home();
-            if(entries.isEmpty()){status.setText("No installed games found in Steam libraries on C drive.");return;}
+            if(entries.isEmpty()){status.setText("No installed games found. Check Steam Storage settings and reconnect any missing drives.");return;}
             if(!foreground || isFinishing() || lite==null)return;
             SharedPreferences profiles=getSharedPreferences("profiles",0);
             java.util.Set<String> favourites=new java.util.HashSet<>();

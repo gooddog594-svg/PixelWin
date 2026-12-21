@@ -426,14 +426,22 @@ public final class SteamLibrary {
     }
 
     public static Map<String,String> installed(File drive) {
-        return installed(drive,null);
+        return installed(drive,null,Collections.emptyList());
     }
 
     public static boolean hasGame(File drive,String id) {
-        return valid(id) && installed(drive,id).containsKey(id);
+        return hasGame(drive,id,Collections.emptyList());
     }
 
-    private static Map<String,String> installed(File drive,String wanted) {
+    public static boolean hasGame(File drive,String id,Iterable<String[]> mappings) {
+        return valid(id) && installed(drive,id,mappings).containsKey(id);
+    }
+
+    public static Map<String,String> installed(File drive,Iterable<String[]> mappings) {
+        return installed(drive,null,mappings);
+    }
+
+    private static Map<String,String> installed(File drive,String wanted,Iterable<String[]> mappings) {
         File exe = client(drive);
         if (exe == null) return Collections.emptyMap();
         File primary = child(exe.getParentFile(), "steamapps");
@@ -442,16 +450,38 @@ public final class SteamLibrary {
         File index = child(primary, "libraryfolders.vdf");
         if (!index.isFile() || index.length() > 1048576) return games;
         try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(index), StandardCharsets.UTF_8))) {
-            File root = drive.getCanonicalFile();
+            Map<String,File> roots = new HashMap<>();
+            roots.put("C", drive);
+            for (String[] mapping : mappings) {
+                if (!mapping[0].matches("[D-Yd-y]")) continue;
+                File target = new File(mapping[1]);
+                if (target.isAbsolute()) roots.put(mapping[0].toUpperCase(Locale.ROOT), target);
+            }
             Set<File> seen = new HashSet<>();
             seen.add(primary.getCanonicalFile());
             for (String line; seen.size() < 32 && (line = in.readLine()) != null;) {
                 Matcher match = PATH.matcher(line);
                 if (!match.matches()) continue;
                 String path = match.group(1).replace("\\\\","/").replace('\\','/');
-                if (!path.regionMatches(true,0,"C:/",0,3) || path.length()>512) continue;
+                if (path.length()<3 || path.length()>512 || !path.startsWith(":/",1) || path.contains("//")) continue;
+                File mapped = roots.get(path.substring(0,1).toUpperCase(Locale.ROOT));
+                if (mapped == null || !mapped.isDirectory()) continue;
                 try {
-                    File library = new File(root,path.substring(3)).getCanonicalFile();
+                    File root = mapped.getCanonicalFile();
+                    File library = root;
+                    for (String part : path.substring(3).split("/")) {
+                        if (part.isEmpty()) continue;
+                        if (part.equals(".") || part.equals("..") || part.indexOf(':')>=0) {
+                            library = null;
+                            break;
+                        }
+                        library = child(library,part);
+                        if (!library.isDirectory() || Files.isSymbolicLink(library.toPath())) {
+                            library = null;
+                            break;
+                        }
+                    }
+                    if (library == null) continue;
                     if (!library.toPath().startsWith(root.toPath())) continue;
                     File apps = child(library,"steamapps").getCanonicalFile();
                     if (apps.toPath().startsWith(root.toPath()) && seen.add(apps))
@@ -489,7 +519,7 @@ public final class SteamLibrary {
         File[] files=wanted!=null ? new File[]{new File(folder,"appmanifest_"+wanted+".acf")} : folder.listFiles((d,n)->n.matches("appmanifest_[0-9]{1,10}\\.acf"));
         if(files==null)return games;
         for(File f:files){
-            if(!f.isFile()||f.length()>1048576)continue;
+            if(Files.isSymbolicLink(f.toPath())||!f.isFile()||f.length()>1048576)continue;
             try(BufferedReader in=new BufferedReader(new InputStreamReader(new FileInputStream(f),StandardCharsets.UTF_8))){
                 Map<String,String> fields=new HashMap<>();
                 for(String line;(line=in.readLine())!=null;){

@@ -125,6 +125,21 @@ public class SteamTest {
         if(!SteamLibrary.hasGame(drive.toFile(),"10") || !SteamLibrary.hasGame(drive.toFile(),"20")
            || SteamLibrary.hasGame(drive.toFile(),"30") || SteamLibrary.hasGame(drive.toFile(),"20 -bad"))
             throw new AssertionError("shortcut lookup");
+        Path shared=Files.createDirectories(test.resolve("Shared Games"));
+        Path mappedApps=Files.createDirectories(shared.resolve("Library/SteamApps"));
+        Files.writeString(mappedApps.resolve("appmanifest_40.acf"),String.format(sample,"40","4"));
+        Files.createSymbolicLink(mappedApps.resolve("appmanifest_30.acf"),outside.resolve("appmanifest_30.acf"));
+        Files.createSymbolicLink(shared.resolve("escape"),outside.getParent());
+        Files.writeString(apps.resolve("libraryfolders.vdf"),
+            "\"path\" \"d:\\\\library\"\n\"path\" \"D:/escape\"\n\"path\" \"D:/../outside\"\n\"path\" \"Z:/outside\"\n",StandardOpenOption.APPEND);
+        var mappings=java.util.List.<String[]>of(new String[]{"D",shared.toString()},new String[]{"Z",test.toString()});
+        if(!SteamLibrary.installed(drive.toFile(),mappings).keySet().equals(java.util.Set.of("10","20","40"))
+            || !SteamLibrary.hasGame(drive.toFile(),"40",mappings) || SteamLibrary.hasGame(drive.toFile(),"30",mappings)
+            || SteamLibrary.hasGame(drive.toFile(),"40"))throw new AssertionError("drive mapping");
+        Files.move(shared,test.resolve("disconnected"));
+        if(SteamLibrary.hasGame(drive.toFile(),"40",mappings) || !SteamLibrary.hasGame(drive.toFile(),"20",mappings))
+            throw new AssertionError("disconnected drive");
+        System.out.println("Mapped Steam library, shortcut, link confinement and drive disconnect passed");
         Files.delete(extra.resolve("appmanifest_20.acf"));
         if(SteamLibrary.hasGame(drive.toFile(),"20"))throw new AssertionError("removed game");
         if(!SteamLibrary.command(drive.toFile(),"game:20").equals("C:\\Program\\ Files\\Steam\\Steam.exe -applaunch 20"))
