@@ -44,6 +44,21 @@ public class SteamTest {
     if(bounded.contains("bad-input") || bounded.length()>2100 || !bounded.endsWith("…"))
         throw new AssertionError("startup warning bounds");
     System.out.println("Startup warning labels, stage, exit code and length checks passed");
+    String wineError="0024:err:module:import_dll Library Example.dll (which is needed by L\"C:\\\\Users\\\\private\\\\Steam.exe\") not found";
+    String wineSummary=SteamLibrary.diagnosticHint("Failed to load steamui.dll\n"+wineError+"\n"+wineError+
+        "\nwine: failed to open \"C:\\private\\Game.exe\": c0000135");
+    if(!wineSummary.contains("needed by Steam.exe") || !wineSummary.contains("Game.exe · a required DLL")
+        || wineSummary.contains("private") || wineSummary.indexOf("Example.dll")!=wineSummary.lastIndexOf("Example.dll"))
+        throw new AssertionError(wineSummary);
+    StringBuilder repeated=new StringBuilder();
+    for(int n=0;n<9;n++)repeated.append("err:module:import_dll Library file"+n+".dll not found\n");
+    String recent=SteamLibrary.diagnosticHint(repeated.toString());
+    if(recent.contains("file3.dll") || !recent.contains("file4.dll") || recent.indexOf("file8.dll")>recent.indexOf("file4.dll"))
+        throw new AssertionError(recent);
+    for(String code:new String[]{"c0000034","c000003a","c000007b"})
+        if(!SteamLibrary.diagnosticHint("wine: failed to open \"C:\\game.exe\": 0x"+code).contains(code))
+            throw new AssertionError(code);
+    System.out.println("Wine error summaries, module names, duplicate suppression and path removal passed");
     String[] logs={"", "No space left on device", "Failed to load SteamUI.dll",
         "001:err:module:import_dll Library missing", "VK_ERROR_INITIALIZATION_FAILED", "Steam started"};
     String[] hints={"No output","Storage","Steam reported","Wine reported","A Vulkan","No recognised"};

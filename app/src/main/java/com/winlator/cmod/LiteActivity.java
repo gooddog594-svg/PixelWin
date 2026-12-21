@@ -379,6 +379,13 @@ public final class LiteActivity extends AppCompatActivity {
                             status.setText("Wine log loaded");
                             if(foreground)new AlertDialog.Builder(this).setTitle(legacyLog?"Shared log · environment unknown":"Wine log #"+lite.id+" · last 64 KiB")
                                 .setMessage(tail[1]+"\n\nReview the log for private information before sharing.")
+                                .setNegativeButton("Copy summary",(d,w)->{
+                                    android.content.ClipboardManager clipboard=getSystemService(android.content.ClipboardManager.class);
+                                    if(clipboard!=null){
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("PixelWin diagnostics",tail[1]));
+                                        status.setText("Copied summary only. Review filenames before sharing.");
+                                    }
+                                })
                                 .setNeutralButton("Show log",(d,w)->{
                                     TextView log=new TextView(this);
                                     log.setTextIsSelectable(true);
