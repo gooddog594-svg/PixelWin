@@ -5,6 +5,29 @@ public class WineDriveTest {
     public static void main(String[] args) throws Exception {
         Path root = Files.createTempDirectory("wine drive");
         try {
+            Path home = Files.createDirectories(root.resolve("home"));
+            Path active = Files.createDirectory(home.resolve("xuser"));
+            Path first = home.resolve("xuser-1"), second = home.resolve("xuser-2");
+            Files.createDirectories(first.resolve(".wine/drive_c/windows"));
+            WineDrive.activate(first.toFile(), "xuser");
+            WineDrive.activate(first.toFile(), "xuser");
+            try {
+                WineDrive.activate(second.toFile(), "xuser");
+                throw new AssertionError("Invalid selection");
+            } catch (IllegalStateException expected) {}
+            if (!Files.isSameFile(active, first)) throw new AssertionError("Lost previous selection");
+            Files.createDirectories(second.resolve(".wine/drive_c/windows"));
+            WineDrive.activate(second.toFile(), "xuser");
+            if (!Files.isSameFile(active, second)) throw new AssertionError("Failed to switch");
+            Files.delete(active);
+            Files.createDirectory(active);
+            Files.writeString(active.resolve("saves"), "keep");
+            try {
+                WineDrive.activate(first.toFile(), "xuser");
+                throw new AssertionError("Replaced unsaved data");
+            } catch (IllegalStateException expected) {}
+            if (!Files.readString(active.resolve("saves")).equals("keep")) throw new AssertionError();
+            System.out.println("Home activation, switching, failed selection and save preservation passed");
             Path drive = root.resolve(".wine/drive_c");
             Path link = root.resolve(".wine/dosdevices/c:");
             expectFailure(root);

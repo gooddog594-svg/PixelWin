@@ -20,17 +20,7 @@ jobs:
       - run: JAVA_HOME="$JAVA_HOME_21_X64" "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.0.12077973'
       - name: Test file handling and rebuild the Windows test
         run: |
-          mkdir -p /tmp/pw-tests
-          javac -d /tmp/pw-tests tests/TransferTest.java app/src/main/java/com/winlator/cmod/core/Transfer.java
-          java -cp /tmp/pw-tests TransferTest
-          javac -d /tmp/pw-tests tests/SteamTest.java app/src/main/java/com/winlator/cmod/core/SteamLibrary.java
-          java -cp /tmp/pw-tests SteamTest
-          javac -d /tmp/pw-tests tests/ScaleTest.java app/src/main/java/com/winlator/cmod/core/OutputScale.java
-          java -cp /tmp/pw-tests ScaleTest
-          javac -d /tmp/pw-tests tests/WineProcessesTest.java app/src/main/java/com/winlator/cmod/core/WineProcesses.java
-          (ulimit -n 64 && java -cp /tmp/pw-tests com.winlator.cmod.core.WineProcessesTest)
-          javac -d /tmp/pw-tests tests/LiteRecoveryTest.java app/src/main/java/com/winlator/cmod/core/LiteRecovery.java
-          java -cp /tmp/pw-tests LiteRecoveryTest
+          bash tests/host.sh
           bash probe/build.sh
           git diff --exit-code -- app/src/main/assets/PixelProbe.exe
       - run: ./gradlew --no-configuration-cache --build-cache assembleDebug

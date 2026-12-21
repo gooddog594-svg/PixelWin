@@ -25,6 +25,7 @@ import com.winlator.cmod.core.EnvVars;
 import com.winlator.cmod.core.EvshimPatcher;
 import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.GPUInformation;
+import com.winlator.cmod.core.RuntimeFiles;
 import com.winlator.cmod.core.ProcessHelper;
 import com.winlator.cmod.core.TarCompressorUtils;
 import com.winlator.cmod.core.WineInfo;
@@ -114,7 +115,16 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
 
 
 
-    private void extractEmulatorsDlls() {;
+    private boolean translationReady;
+
+    public void prepareTranslation() {
+        if (!translationReady) {
+            extractEmulatorsDlls();
+            translationReady = true;
+        }
+    }
+
+    private void extractEmulatorsDlls() {
         Context context = environment.getContext();
         File rootDir = environment.getImageFs().getRootDir();
         File system32dir = new File(rootDir + "/home/xuser/.wine/drive_c/windows/system32");
@@ -141,12 +151,20 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
             containerDataChanged = true;
         }
 
-        if (!fexcoreVersion.equals(container.getExtra("fexcoreVersion"))) {
-            ContentProfile profile = contentsManager.getProfileByEntryName("fexcore-" + fexcoreVersion);
-            if (profile != null)
-                contentsManager.applyContent(profile);
-            else
-                TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, environment.getContext(), "fexcore/fexcore-" + fexcoreVersion + ".tzst", system32dir);
+        boolean changed = !fexcoreVersion.equals(container.getExtra("fexcoreVersion"));
+        ContentProfile fexProfile = contentsManager.getProfileByEntryName("fexcore-" + fexcoreVersion);
+        String archive = "fexcore/fexcore-" + fexcoreVersion + ".tzst";
+        boolean selectedFex = "fexcore".equalsIgnoreCase(shortcut == null ? container.getEmulator()
+                : shortcut.getExtra("emulator", container.getEmulator()));
+        boolean installed;
+        if (selectedFex && fexProfile == null && DefaultVersion.FEXCORE.equals(fexcoreVersion)) {
+            installed = RuntimeFiles.Component.FEX.ensure(system32dir, changed, archive, () ->
+                    TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context, archive, system32dir));
+        } else {
+            installed = changed && (fexProfile != null ? contentsManager.applyContent(fexProfile)
+                    : TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context, archive, system32dir));
+        }
+        if (installed) {
             container.putExtra("fexcoreVersion", fexcoreVersion);
             containerDataChanged = true;
         }
@@ -163,7 +181,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
     public void start() {
         synchronized (lock) {
             if (wineInfo.isArm64EC())
-                extractEmulatorsDlls();
+                prepareTranslation();
             else
                 extractBox86_64Files();
 //            checkDependencies();

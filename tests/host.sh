@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Run from a checkout with a JDK. The optional argument is a local copy of the pinned runtime.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+core=app/src/main/java/com/winlator/cmod/core
+sources=(
+    Callback LaunchMonitor LiteRecovery OutputScale RuntimeFiles RuntimePack
+    SteamLibrary Transfer WineDrive WineLog WineProcesses
+)
+files=()
+for name in "${sources[@]}"; do files+=("$core/$name.java"); done
+java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -d "$out" "${files[@]}" tests/*Test.java
+for file in tests/*Test.java; do
+    name=$(basename "$file" .java)
+    echo "Running $name"
+    case "$name" in
+        WineProcessesTest) (ulimit -n 64; java -cp "$out" com.winlator.cmod.core.WineProcessesTest) ;;
+        RuntimePackTest) java -cp "$out" RuntimePackTest "$@" ;;
+        *) java -cp "$out" "$name" ;;
+    esac
+done

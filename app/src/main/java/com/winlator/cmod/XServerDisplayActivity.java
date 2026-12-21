@@ -86,6 +86,8 @@ import com.winlator.cmod.core.ProcessHelper;
 import com.winlator.cmod.core.StringUtils;
 import com.winlator.cmod.core.TarCompressorUtils;
 import com.winlator.cmod.core.Win32AppWorkarounds;
+import com.winlator.cmod.core.RuntimeFiles;
+import com.winlator.cmod.core.WineDrive;
 import com.winlator.cmod.core.WineInfo;
 import com.winlator.cmod.core.WineRegistryEditor;
 import com.winlator.cmod.core.WineRequestHandler;
@@ -563,7 +565,19 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             return;
         }
 
-        containerManager.activateContainer(container);
+        if (getIntent().hasExtra("pixelwin")) {
+            startupStep = "Selecting Windows environment";
+            try {
+                WineDrive.activate(container.getRootDir(), ImageFs.USER);
+            } catch (IllegalStateException failure) {
+                rememberWarning(failure.getMessage(), false);
+                Toast.makeText(this, failure.getMessage(), Toast.LENGTH_LONG).show();
+                finish();
+                return;
+            }
+        } else {
+            containerManager.activateContainer(container);
+        }
 
         if (shortcutPath != null && !shortcutPath.isEmpty()) {
             shortcut = new Shortcut(container, new File(shortcutPath));
@@ -993,6 +1007,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     @Override
     public void onResume() {
         super.onResume();
+        if (isFinishing()) return;
         if (getIntent().hasExtra("pixelwin") && !firstFrame && (startupWarning == null || !startupWarning.isShowing()))
             routeHandler.postDelayed(checkFirstFrame, 90000);
         preferences.registerOnSharedPreferenceChangeListener(gyroPreference);
@@ -1021,7 +1036,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         sessionActive = false;
         if (winHandler != null) winHandler.pausePolling(true);
         stats.stop();
-        sensorManager.unregisterListener(gyroListener);
+        if (sensorManager != null && gyroListener != null) sensorManager.unregisterListener(gyroListener);
         stopPlaytime();
         if (environment != null) environment.onPause();
         ProcessHelper.pauseAllWineProcesses();
@@ -1670,7 +1685,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         else if (dxwrapper.equals("vkd3d"))
             dxwrapper = "vkd3d-"+dxwrapperConfig.get("vkd3dVersion");
 
-        if (!dxwrapper.equals(container.getExtra("dxwrapper"))) {
+        boolean missingDXVK = getIntent().hasExtra("pixelwin") && dxwrapper.equals("dxvk-" + DefaultVersion.DXVK)
+                && contentsManager.getProfileByEntryName(dxwrapper) == null
+                && RuntimeFiles.Component.DXVK.missing(new File(container.getRootDir(), ".wine/drive_c/windows")) != null;
+        if (missingDXVK || !dxwrapper.equals(container.getExtra("dxwrapper"))) {
             extractDXWrapperFiles(dxwrapper);
             container.putExtra("dxwrapper", dxwrapper);
             containerDataChanged = true;
@@ -1700,6 +1718,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             containerDataChanged = true;
         }
 
+        if (getIntent().hasExtra("pixelwin") && !com.winlator.cmod.core.SteamLibrary.steamSession(getIntent().getStringExtra("pixelwin"))) {
+            File root = imageFs.getRootDir();
+            String common = "container_pattern_common.tzst";
+            RuntimeFiles.Component.DESKTOP.ensure(root, false, common, () ->
+                    TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, common, root));
+        }
         if (!directLaunch) WineStartMenuCreator.create(this, container);
         WineUtils.createDosdevicesSymlinks(container);
 
@@ -1894,6 +1918,13 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
         // Add the launcher to our environment
         environment.addComponent(guestProgramLauncherComponent);
+
+        // Fail before starting audio, display and network workers if translation files cannot be repaired.
+        if (pixelTarget != null && wineInfo.isArm64EC()) {
+            startupStep = "Preparing CPU translation";
+            bionicLauncher.prepareTranslation();
+            startupStep = "Starting Windows services";
+        }
 
         // Generate fexcore per app settings
         FEXCoreManager.createAppConfigFiles(this);
@@ -2422,12 +2453,17 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         String lastInstalledMainWrapper = container.getExtra("lastInstalledMainWrapper");
 
         // 3. Check if we need to extract a new wrapper file.
-        if (firstTimeBoot || !mainWrapperSelection.equals(lastInstalledMainWrapper)) {
+        boolean checkWrapper = getIntent().hasExtra("pixelwin") && "wrapper".equalsIgnoreCase(mainWrapperSelection);
+        if (firstTimeBoot || !mainWrapperSelection.equals(lastInstalledMainWrapper)
+                || (checkWrapper && RuntimeFiles.Component.WRAPPER.missing(rootDir) != null)) {
             // We only extract if the selection is actually a wrapper file.
             if (mainWrapperSelection.toLowerCase().startsWith("wrapper")) {
                 String assetPath = "graphics_driver/" + mainWrapperSelection.toLowerCase() + ".tzst";
                 Log.d("GraphicsDriverExtraction", "WRAPPER selection changed or first boot. Extracting: " + assetPath);
-                boolean success = TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, assetPath, rootDir);
+                boolean success = checkWrapper
+                        ? RuntimeFiles.Component.WRAPPER.ensure(rootDir, true, assetPath, () ->
+                            TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, assetPath, rootDir))
+                        : TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, assetPath, rootDir);
                 if (success) {
                     // After success, save the new version so we don't re-extract next time.
                     container.putExtra("lastInstalledMainWrapper", mainWrapperSelection);
@@ -2662,7 +2698,13 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 contentsManager.applyContent(profile);
             } else {
                 Log.d(TAG, "Extracting fallback DXVK .tzst archive: " + dxwrapper);
-                TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "dxwrapper/" + dxwrapper + ".tzst", windowsDir, onExtractFileListener);
+                String archive = "dxwrapper/" + dxwrapper + ".tzst";
+                if (getIntent().hasExtra("pixelwin") && dxwrapper.equals("dxvk-" + DefaultVersion.DXVK)) {
+                    RuntimeFiles.Component.DXVK.ensure(windowsDir, true, archive, () ->
+                            TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, archive, windowsDir, onExtractFileListener));
+                } else {
+                    TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, archive, windowsDir, onExtractFileListener);
+                }
 
                 if (compareVersion(StringUtils.parseNumber(dxwrapper), "2.4") < 0) {
                     Log.d(TAG, "Extracting d8vk as part of DXVK version " + dxwrapper);
