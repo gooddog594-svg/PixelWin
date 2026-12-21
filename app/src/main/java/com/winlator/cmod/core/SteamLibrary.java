@@ -33,6 +33,15 @@ public final class SteamLibrary {
 
     // Check the Windows image layout only. This cannot establish publisher or authenticity.
     private static String imageProblem(File file) {
+        return imageProblem(file, false);
+    }
+
+    private static boolean usableUI(File dir) {
+        File ui = child(dir, "steamui.dll");
+        return readable(ui) && imageProblem(ui, true) == null;
+    }
+
+    private static String imageProblem(File file, boolean dll) {
         try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
             long size = in.length();
             if (size < 64) return "incomplete executable header";
@@ -48,15 +57,18 @@ public final class SteamLibrary {
             int optional = Short.toUnsignedInt(Short.reverseBytes(in.readShort()));
             int flags = Short.toUnsignedInt(Short.reverseBytes(in.readShort()));
             int magic = Short.toUnsignedInt(Short.reverseBytes(in.readShort()));
-            if ((flags & 0x2002) != 2 || (magic != 0x10b && magic != 0x20b))
-                return "not a Windows application";
+            if ((flags & 0x2002) != (dll ? 0x2002 : 2) || (magic != 0x10b && magic != 0x20b))
+                return dll ? "not a Windows DLL" : "not a Windows application";
             long table = pe + 24 + optional;
             if (optional < (magic == 0x10b ? 96 : 112) || count == 0 || count > 96 || table + count * 40L > size)
                 return "invalid or incomplete section table";
+            byte[] headers = new byte[count * 40];
+            in.seek(table);
+            in.readFully(headers);
+            java.nio.ByteBuffer sections = java.nio.ByteBuffer.wrap(headers).order(java.nio.ByteOrder.LITTLE_ENDIAN);
             for (int i = 0; i < count; i++) {
-                in.seek(table + i * 40L + 16);
-                long length = Integer.toUnsignedLong(Integer.reverseBytes(in.readInt()));
-                long offset = Integer.toUnsignedLong(Integer.reverseBytes(in.readInt()));
+                long length = Integer.toUnsignedLong(sections.getInt(i * 40 + 16));
+                long offset = Integer.toUnsignedLong(sections.getInt(i * 40 + 20));
                 if (length > 0 && offset + length > size) return "incomplete executable data";
             }
             return null;
@@ -73,7 +85,7 @@ public final class SteamLibrary {
         File exe = client(drive);
         if (exe == null) return "Steam.exe not found in checked folders";
         String path = drive.toPath().relativize(exe.toPath()).toString().replace('/', '\\');
-        return "C:\\" + path + (readable(child(exe.getParentFile(), "steamui.dll"))
+        return "C:\\" + path + (usableUI(exe.getParentFile())
             ? "" : " · Check steamui.dll");
     }
 
@@ -113,6 +125,7 @@ public final class SteamLibrary {
     }
 
     public static final class SearchResult {
+        public final Map<String,String> uiIssues = new HashMap<>();
         public final Map<String,Boolean> paths = new TreeMap<>();
         public boolean partial;
         private final Set<String> reasons = new LinkedHashSet<>();
@@ -143,7 +156,7 @@ public final class SteamLibrary {
                 if (partial) text.append("Try Enter path if you know the folder. ");
                 text.append("Check other environments before running Steam setup. Back up saves before reinstalling.");
             } else if (!paths.containsValue(true)) {
-                text.append("\n\nNo readable steamui.dll beside the listed clients. Open a trusted installation to finish updating.");
+                text.append("\n\nNo listed client passed the steamui.dll file checks. Open a trusted installation to finish updating.");
             }
             return text.toString();
         }
@@ -186,8 +199,13 @@ public final class SteamLibrary {
                         if (problem != null) { result.skip(drive, file, problem); continue; }
                         String name = "C:\\" + drive.toPath().relativize(path).toString().replace('/', '\\');
                         try {
-                            if (file.equals(resolveCustom(drive, name)))
-                                result.paths.put(name, readable(child(folder, "steamui.dll")));
+                            if (file.equals(resolveCustom(drive, name))) {
+                                File ui = child(folder, "steamui.dll");
+                                String issue = !ui.isFile() ? "missing" : ui.length() == 0 ? "empty" :
+                                    !ui.canRead() ? "unreadable" : imageProblem(ui, true);
+                                result.paths.put(name, issue == null);
+                                if (issue != null) result.uiIssues.put(name, issue);
+                            }
                             else result.skip(drive, file, "ambiguous path");
                         } catch (IOException invalid) { result.skip(drive, file, "unsupported or unavailable path"); }
                         if (result.paths.size() >= 32) { result.incomplete("Showing the first 32 matches."); return result; }
@@ -228,7 +246,7 @@ public final class SteamLibrary {
             for (String part : path.split("/")) dir = child(dir, part);
             File exe = child(dir, "steam.exe");
             if (!readable(exe) || imageProblem(exe) != null) continue;
-            if (readable(child(dir, "steamui.dll"))) return exe;
+            if (usableUI(dir)) return exe;
             if (fallback == null) fallback = exe;
         }
         // Keep a bootstrap-only client available so Steam can finish its update.
@@ -278,7 +296,11 @@ public final class SteamLibrary {
             if (!f.isFile()) report.append("missing");
             else if (f.length() == 0) report.append("empty");
             else if (!f.canRead()) report.append("unreadable");
-            else report.append(f.length()).append(" bytes");
+            else {
+                String issue = name.endsWith(".dll") ? imageProblem(f, true) : null;
+                if (issue != null) report.append(issue);
+                else report.append(f.length()).append(" bytes");
+            }
         }
         return report.toString();
     }
@@ -286,8 +308,7 @@ public final class SteamLibrary {
     public static boolean hasUI(File drive) {
         File exe = client(drive);
         if (exe == null) return false;
-        File ui = child(exe.getParentFile(), "steamui.dll");
-        return readable(ui);
+        return usableUI(exe.getParentFile());
     }
 
     // Steam needs its own working directory, not Wine's system32 or the desktop.
@@ -298,6 +319,8 @@ public final class SteamLibrary {
         if (ui.isFile() && ui.length() > 0 && !ui.canRead()) return "steamui.dll is unreadable.";
         if (!readable(ui))
             return "steamui.dll is missing or empty. Run Steam setup again in the same folder.";
+        String issue = imageProblem(ui, true);
+        if (issue != null) return "steamui.dll failed file checks: " + issue + ". Let Steam finish updating or rerun setup in the same folder.";
         return "steamui.dll is present (" + ui.length() + " bytes). If it fails to load, check Wine DLL diagnostics.";
     }
 

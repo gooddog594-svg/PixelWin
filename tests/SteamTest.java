@@ -12,6 +12,11 @@ public class SteamTest {
         data.putInt(152+optional+16,512).putInt(152+optional+20,512);
         return data.array();
     }
+ static byte[] library(boolean x64){
+    byte[] bytes=fixture(x64);
+    bytes[151]=32;
+    return bytes;
+ }
  public static void main(String[] args)throws Exception {
     for(String target:new String[]{"game:10","steam","import","probe"}){
         if(!SteamLibrary.directLaunch(target,true,0) || SteamLibrary.directLaunch(target,false,0))
@@ -109,11 +114,21 @@ public class SteamTest {
         Files.createFile(steam.resolve("SteamUI.dll"));
         if(SteamLibrary.hasUI(drive.toFile()))throw new AssertionError("empty UI");
         if(!SteamLibrary.fileReport(drive.toFile()).contains("steamui.dll  ·  empty"))throw new AssertionError("empty UI report");
-        Files.writeString(steam.resolve("SteamUI.dll"),"test");
+        Path uiFile=steam.resolve("SteamUI.dll");
+        Files.write(uiFile,fixture(false));
+        if(SteamLibrary.hasUI(drive.toFile()) || SteamLibrary.startupHold(drive.toFile(),false)==null
+            || !SteamLibrary.clientStatus(drive.toFile()).contains("not a Windows DLL"))
+            throw new AssertionError("EXE renamed as DLL");
+        Files.write(uiFile,java.util.Arrays.copyOf(library(false),900));
+        if(!SteamLibrary.fileReport(drive.toFile()).contains("steamui.dll  ·  incomplete executable data")
+            || !SteamLibrary.searchClients(drive.toFile()).uiIssues.containsValue("incomplete executable data"))
+            throw new AssertionError("truncated UI");
+        Files.write(uiFile,library(false));
+        System.out.println("Steam UI file type, truncation and recovery passed");
         if(SteamLibrary.startupHold(drive.toFile(),false)!=null || SteamLibrary.startupHold(drive.toFile(),true)==null)
             throw new AssertionError("setup reminder");
         String report=SteamLibrary.fileReport(drive.toFile());
-        if(!report.contains("steamui.dll  ·  4 bytes") || !report.contains("steamclient.dll  ·  missing")
+        if(!report.contains("steamui.dll  ·  1024 bytes") || !report.contains("steamclient.dll  ·  missing")
             || report.contains(drive.toString()))throw new AssertionError(report);
         if(!SteamLibrary.hasUI(drive.toFile()))throw new AssertionError("mixed case UI");
         if(!SteamLibrary.clientStatus(drive.toFile()).contains("present"))throw new AssertionError("present UI");
@@ -129,7 +144,8 @@ public class SteamTest {
         Files.write(stub,fixture(false));
         Path complete=Files.createDirectories(drive.resolve("Games/Steam"));
         Files.write(complete.resolve("Steam.exe"),fixture(false));
-        Files.writeString(complete.resolve("SteamUI.dll"),"ui");
+        Files.write(stub.resolveSibling("steamui.dll"),fixture(false));
+        Files.write(complete.resolve("SteamUI.dll"),library(false));
         if(!SteamLibrary.location(drive.toFile()).equals("C:\\Games\\Steam\\Steam.exe"))
             throw new AssertionError("Incomplete copy shadowed the client with a UI");
         Files.delete(complete.resolve("SteamUI.dll"));
@@ -146,7 +162,7 @@ public class SteamTest {
             catch(java.io.IOException expected){}
         }
         if(!SteamLibrary.client(drive.toFile()).equals(custom.toFile()))throw new AssertionError("lost setting");
-        Files.writeString(custom.resolveSibling("steamUI.dll"),"test");
+        Files.write(custom.resolveSibling("steamUI.dll"),library(true));
         Files.writeString(custom.resolveSibling("SteamSetup.exe"),"installer");
         Files.createFile(Files.createDirectories(drive.resolve("empty")).resolve("steam.exe"));
         Files.createSymbolicLink(Files.createDirectories(drive.resolve("shortcut")).resolve("steam.exe"),custom);

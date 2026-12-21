@@ -674,7 +674,7 @@ public final class LiteActivity extends AppCompatActivity {
         if(!diagnostics && ("steam".equals(target)||target.startsWith("game:"))
                 && !com.winlator.cmod.core.SteamLibrary.hasUI(drive(""))){
             new AlertDialog.Builder(this).setTitle("Steam setup may be incomplete")
-                .setMessage(com.winlator.cmod.core.SteamLibrary.fileReport(drive(""))+"\n\nsteamui.dll is missing, empty or unreadable. Try starting Steam to finish updating, or rerun setup in the existing folder. Back up local saves first.")
+                .setMessage(com.winlator.cmod.core.SteamLibrary.fileReport(drive(""))+"\n\nsteamui.dll failed the file check. Try starting Steam to finish updating, or rerun setup in the existing folder. Back up local saves first.")
                 .setPositiveButton("Try anyway",(d,w)->startSession(target,false))
                 .setNeutralButton("Run setup",(d,w)->installSteam())
                 .setNegativeButton("Cancel",null).show();
@@ -861,7 +861,7 @@ public final class LiteActivity extends AppCompatActivity {
                 String[] labels=new String[paths.size()];
                 for(int i=0;i<paths.size();i++){
                     String path=paths.get(i);
-                    labels[i]=path+"\n"+(result.paths.get(path)?"steamui.dll present":"steamui.dll missing or unreadable");
+                    labels[i]=path+"\n"+(result.paths.get(path)?"steamui.dll passed file checks":"steamui.dll · "+result.uiIssues.get(path));
                 }
                 dialog.setItems(labels,(d,index)->chooseSteamLocation(paths.get(index)))
                     .setPositiveButton("Search details",(d,w)->new AlertDialog.Builder(this)
