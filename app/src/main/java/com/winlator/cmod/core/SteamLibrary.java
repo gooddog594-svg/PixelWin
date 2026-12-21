@@ -26,9 +26,43 @@ public final class SteamLibrary {
             File file = child(folder, "steam.exe");
             report.append("\nC:\\").append(path.replace('/', '\\')).append("\\steam.exe — ")
                 .append(!file.exists() ? "missing" : !file.isFile() ? "not a file" :
-                    file.length() == 0 ? "empty" : !file.canRead() ? "unreadable" : "present");
+                    file.length() == 0 ? "empty" : !file.canRead() ? "unreadable" : Objects.toString(imageProblem(file), "present"));
         }
         return report.append("\n\nSteamSetup.exe is the installer. Finish setup in one of these folders on the Lite C: drive.").toString();
+    }
+
+    // Check the Windows image layout only. This cannot establish publisher or authenticity.
+    private static String imageProblem(File file) {
+        try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
+            long size = in.length();
+            if (size < 64) return "incomplete executable header";
+            if (in.readUnsignedShort() != 0x4d5a) return "invalid Windows executable";
+            in.seek(60);
+            long pe = Integer.toUnsignedLong(Integer.reverseBytes(in.readInt()));
+            if (pe < 64 || pe + 26 > size) return "invalid or truncated PE header";
+            in.seek(pe);
+            if (in.readInt() != 0x50450000) return "invalid PE signature";
+            in.seek(pe + 6);
+            int count = Short.toUnsignedInt(Short.reverseBytes(in.readShort()));
+            in.seek(pe + 20);
+            int optional = Short.toUnsignedInt(Short.reverseBytes(in.readShort()));
+            int flags = Short.toUnsignedInt(Short.reverseBytes(in.readShort()));
+            int magic = Short.toUnsignedInt(Short.reverseBytes(in.readShort()));
+            if ((flags & 0x2002) != 2 || (magic != 0x10b && magic != 0x20b))
+                return "not a Windows application";
+            long table = pe + 24 + optional;
+            if (optional < (magic == 0x10b ? 96 : 112) || count == 0 || count > 96 || table + count * 40L > size)
+                return "invalid or incomplete section table";
+            for (int i = 0; i < count; i++) {
+                in.seek(table + i * 40L + 16);
+                long length = Integer.toUnsignedLong(Integer.reverseBytes(in.readInt()));
+                long offset = Integer.toUnsignedLong(Integer.reverseBytes(in.readInt()));
+                if (length > 0 && offset + length > size) return "incomplete executable data";
+            }
+            return null;
+        } catch (IOException | SecurityException unavailable) {
+            return "could not read executable";
+        }
     }
 
     private static boolean readable(File file) {
@@ -73,6 +107,8 @@ public final class SteamLibrary {
         if (!exe.getName().equalsIgnoreCase("steam.exe") || Files.isSymbolicLink(exe.toPath())
                 || !exe.getCanonicalFile().toPath().startsWith(drive.getCanonicalFile().toPath()) || !readable(exe))
             throw new IOException("No readable steam.exe at " + input + ". Check the folder and filename.");
+        String problem = imageProblem(exe);
+        if (problem != null) throw new IOException(input + " — " + problem);
         return exe;
     }
 
@@ -146,6 +182,8 @@ public final class SteamLibrary {
                         if (folders >= 4096) result.incomplete("Reached the 4,096 folder limit.");
                         else { queue.add(file); folders++; }
                     } else if (clientName) {
+                        String problem = imageProblem(file);
+                        if (problem != null) { result.skip(drive, file, problem); continue; }
                         String name = "C:\\" + drive.toPath().relativize(path).toString().replace('/', '\\');
                         try {
                             if (file.equals(resolveCustom(drive, name)))
@@ -189,7 +227,7 @@ public final class SteamLibrary {
             File dir = drive;
             for (String part : path.split("/")) dir = child(dir, part);
             File exe = child(dir, "steam.exe");
-            if (!readable(exe)) continue;
+            if (!readable(exe) || imageProblem(exe) != null) continue;
             if (readable(child(dir, "steamui.dll"))) return exe;
             if (fallback == null) fallback = exe;
         }
