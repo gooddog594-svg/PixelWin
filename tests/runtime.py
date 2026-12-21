@@ -5,6 +5,11 @@ h=hashlib.sha256()
 with open(path,'rb') as f:
     for chunk in iter(lambda:f.read(1024*1024),b''):h.update(chunk)
 assert h.hexdigest()=='a106e46f3da92263df269fcd1e2b4712b3a35f89e0aaa202e2b6821ab64a1fda'
+sizes={
+    'bin/wine':15800,'bin/wineserver':3471656,
+    'lib/wine/i386-windows/ntdll.dll':843776,'lib/wine/aarch64-windows/ntdll.dll':1769472,
+    'usr/lib/libevshim.so':14560,'usr/lib/libandroid-sysvshm.so':22272
+}
 with zipfile.ZipFile(path) as z:
     for name,expected in {
         'imagefs.txz':['usr/lib/libevshim.so','usr/lib/libandroid-sysvshm.so'],
@@ -15,7 +20,7 @@ with zipfile.ZipFile(path) as z:
         'graphics_driver/wrapper.tzst':['usr/lib/libvulkan_wrapper.so','usr/share/vulkan/icd.d/wrapper_icd.aarch64.json'],
         'dxwrapper/dxvk-1.10.1.tzst':['system32/d3d11.dll','syswow64/d3d9.dll'],
         'fexcore/fexcore-2507.tzst':['libarm64ecfex.dll','libwow64fex.dll'],
-        'box86_64/box64-0.3.7.tzst':['box64']
+        'box86_64/box64-0.3.7.tzst':['usr/bin/box64']
     }.items():
         with z.open('assets/'+name) as src:
             data=src if name.endswith('txz') else io.BytesIO(subprocess.check_output(['zstd','-dc'],input=src.read()))
@@ -27,6 +32,8 @@ with zipfile.ZipFile(path) as z:
             for key in expected:
                 assert key in names,(name,key,[p for p in names if p.endswith('/'+key)])
                 size,link,directory=names[key]
+                if key in sizes and name in ('imagefs.txz','proton-9.0-arm64ec.txz'):
+                    assert size==sizes[key] and not link,(key,size)
                 if not directory:
                     assert size>0 or link,(name,key,'empty')
                 print('Checked',name,key,'link' if link else size,flush=True)

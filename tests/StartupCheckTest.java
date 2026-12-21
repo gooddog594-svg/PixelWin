@@ -21,7 +21,9 @@ public class StartupCheckTest {
             for(String path:StartupCheck.requiredFiles()) {
                 File file=new File(image,path);
                 Files.createDirectories(file.getParentFile().toPath());
-                Files.writeString(file.toPath(),"fixture");
+                try(var data=new java.io.RandomAccessFile(file,"rw")) {
+                    data.setLength(StartupCheck.expectedSize(path));
+                }
                 if (path.contains("/bin/")) {
                     contains(StartupCheck.runtimeIssues(image),"not executable");
                     if (!file.setExecutable(true,true)) throw new AssertionError("chmod");

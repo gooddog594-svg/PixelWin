@@ -12,7 +12,8 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
     assert probe[offset:offset+6]==b'PE\x00\x00\x64\x86'
     assert b'D3D11CreateDevice' in probe
     dex=b''.join(apk.read(n) for n in names if n.endswith('.dex'))
-    for cls in ['LiteActivity','XServerDisplayActivity','core/Transfer','core/RuntimeStore','SessionStats']:
+    for cls in ['LiteActivity','XServerDisplayActivity','core/Transfer','core/RuntimeStore',
+                'core/StartupCheck','core/RuntimeRepair','core/RuntimeFiles','core/WineDrive','core/SteamLibrary','SessionStats']:
         assert ('Lcom/winlator/cmod/'+cls+';').encode() in dex
     assert not any(n.lower().endswith(('.iso','.jks','steamsetup.exe')) for n in names)
     print(len(libraries),'AArch64 libraries, DEX classes, x64 D3D11 probe and CRC checks passed')

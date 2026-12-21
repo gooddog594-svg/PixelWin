@@ -12,6 +12,8 @@ import androidx.preference.PreferenceManager;
 import com.winlator.cmod.container.*;
 import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.core.StartupCheck;
+import com.winlator.cmod.core.RuntimeRepair;
+import com.winlator.cmod.core.TarCompressorUtils;
 import com.winlator.cmod.core.DefaultVersion;
 import com.winlator.cmod.core.RuntimeStore;
 import com.winlator.cmod.core.RuntimePack;
@@ -251,14 +253,7 @@ public final class LiteActivity extends AppCompatActivity {
     boolean ready(){return runtimeProblem().isEmpty();}
     boolean intact(ImageFs img){return missingRuntimeFiles(img).isEmpty();}
     String missingRuntimeFiles(ImageFs img){
-        StringBuilder problems=new StringBuilder();
-        for(String part:new String[]{"bin/wine","bin/wineserver","lib/wine/i386-windows/ntdll.dll","lib/wine/aarch64-windows/ntdll.dll"}){
-            String path="opt/proton-9.0-arm64ec/"+part;
-            File file=new File(img.getRootDir(),path);
-            if(!file.isFile() || file.length()==0 || !file.canRead())
-                problems.append("/").append(path).append(!file.isFile()?" — missing":file.length()==0?" — empty":" — unreadable").append("\n");
-        }
-        return problems.toString().trim();
+        return StartupCheck.runtimeIssues(img.getRootDir());
     }
     void home(){
         busy=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -911,12 +906,14 @@ public final class LiteActivity extends AppCompatActivity {
     void setup(android.net.Uri local){
         task(()->{
             File pack=RuntimeStore.file(this);
+            ImageFs image=ImageFs.find(this);
+            boolean current=image.isValid() && image.getVersion()==ImageFsInstaller.LATEST_VERSION;
+            boolean repair=current && !intact(image) && RuntimeRepair.canRepair(image.getRootDir());
             if(local!=null || !RuntimePack.verify(pack,RuntimeStore.SHA)){
                 RuntimeStore.closeArchive();
-                ImageFs image=ImageFs.find(this);
                 boolean archiveOnly=false;
                 int savedId=getPreferences(0).getInt("lite",-1);
-                if(image.isValid() && image.getVersion()>=ImageFsInstaller.LATEST_VERSION && intact(image)){
+                if(repair || (image.isValid() && image.getVersion()>=ImageFsInstaller.LATEST_VERSION && intact(image))){
                     for(Container c:new ContainerManager(this).getContainers()){
                         if(c.id==savedId && LiteRecovery.usable(c.getRootDir())){archiveOnly=true;break;}
                     }
@@ -933,6 +930,14 @@ public final class LiteActivity extends AppCompatActivity {
                     }
                     new File(pack.getPath()+".partial").delete();
                 }
+            }
+            if(repair){
+                RuntimeStore.closeArchive();
+                RuntimeRepair.restore(image.getRootDir(),(asset,stage,targets)->{
+                    runOnUiThread(()->{if(!isDestroyed())status.setText("Repairing startup files from "+asset+"…");});
+                    return TarCompressorUtils.extract(TarCompressorUtils.Type.XZ,this,asset,stage,
+                        (file,size)->targets.get(stage.toPath().relativize(file.toPath().normalize()).toString()));
+                });
             }
         },()->{
             busy=true;status.setText("Installing Proton and Linux…");

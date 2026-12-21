@@ -10,7 +10,7 @@ import java.util.List;
 public final class StartupCheck {
     private StartupCheck() {}
 
-    private static final String PROTON = "opt/proton-9.0-arm64ec/";
+    static final String PROTON = "opt/proton-9.0-arm64ec/";
     private static final String[] REQUIRED = {
         PROTON + "bin/wine", PROTON + "bin/wineserver",
         PROTON + "lib/wine/i386-windows/ntdll.dll",
@@ -18,12 +18,21 @@ public final class StartupCheck {
         "usr/lib/libevshim.so", "usr/lib/libandroid-sysvshm.so"
     };
 
+    // Uncompressed lengths in the pinned 13.1.1 runtime, checked by tests/runtime.py.
+    private static final long[] SIZE = {15800, 3471656, 843776, 1769472, 14560, 22272};
+
+    public static long expectedSize(String path) {
+        for (int i = 0; i < REQUIRED.length; i++) if (REQUIRED[i].equals(path)) return SIZE[i];
+        throw new IllegalArgumentException(path);
+    }
+
     public static String[] requiredFiles() { return REQUIRED.clone(); }
 
     static String problem(File file, String relative) {
         if (!file.isFile()) return "missing";
         if (!file.canRead()) return "unreadable";
         if (file.length() == 0) return "empty";
+        if (file.length() != expectedSize(relative)) return "wrong size (" + file.length() + " bytes)";
         if (relative.startsWith(PROTON + "bin/") && !file.canExecute()) return "not executable";
         return null;
     }
