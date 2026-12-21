@@ -16,6 +16,7 @@ import com.winlator.cmod.core.RuntimePack;
 import com.winlator.cmod.core.LiteRecovery;
 import com.winlator.cmod.core.Transfer;
 import com.winlator.cmod.core.SteamLibrary;
+import com.winlator.cmod.core.WineLog;
 import com.winlator.cmod.core.OutputScale;
 
 import com.winlator.cmod.xenvironment.*;
@@ -134,13 +135,23 @@ public final class LiteActivity extends AppCompatActivity {
             +"\n\nThis warning may be from an earlier session. Review file paths before sharing.");
         ScrollView scroll=new ScrollView(this);
         scroll.addView(details);
-        new AlertDialog.Builder(this).setTitle("Last startup warning").setView(scroll)
+        String retry=prefs.getString("retry:"+id,"");
+        AlertDialog.Builder warning=new AlertDialog.Builder(this).setTitle("Last startup warning").setView(scroll)
             .setNegativeButton("Close",null)
             .setNeutralButton("Clear warning",(d,w)->{
-                prefs.edit().remove("warning:"+id).remove("warningTime:"+id)
+                prefs.edit().remove("retry:"+id).remove("warning:"+id).remove("warningTime:"+id)
                     .remove("warningVersion:"+id).apply();
                 home();
-            }).show();
+            });
+        if("desktop".equals(retry) || "steam".equals(retry))
+            warning.setPositiveButton("Retry with logs",(d,w)->new AlertDialog.Builder(this)
+                .setTitle("Retry "+("steam".equals(retry)?"Steam":"desktop")+"?")
+                .setMessage("This run uses the virtual desktop and replaces this environment’s Wine log. Your usual launch settings stay the same.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Retry",(dialog,which)->{
+                    if(lite!=null && lite.id==id)launch(retry,true);
+                }).show());
+        warning.show();
     }
 
     private void startPreferredSession(){
@@ -355,21 +366,18 @@ public final class LiteActivity extends AppCompatActivity {
                             (d,w)->launch(installed?"steam":"desktop",true)).show();
                     });
                 });
-                if(new File(getFilesDir(),"last-wine-debug.txt").isFile())
-                    action("View last Wine debug log",false,()->{
+                File localLog=WineLog.file(getFilesDir(),lite.id);
+                boolean legacyLog=!localLog.isFile();
+                File wineLog=legacyLog?WineLog.file(getFilesDir(),0):localLog;
+                if(wineLog.isFile())
+                    action(legacyLog?"View older shared Wine log":"View last Wine debug log",false,()->{
                         String[] tail=new String[2];
                         task(()->{
-                            try(RandomAccessFile file=new RandomAccessFile(new File(getFilesDir(),"last-wine-debug.txt"),"r")){
-                                long length=file.length();
-                                byte[] bytes=new byte[(int)Math.min(length,65536)];
-                                file.seek(length-bytes.length);
-                                file.readFully(bytes);
-                                tail[0]=new String(bytes,java.nio.charset.StandardCharsets.UTF_8);
-                                tail[1]=com.winlator.cmod.core.SteamLibrary.diagnosticHint(tail[0]);
-                            }
+                            tail[0]=WineLog.tail(wineLog);
+                            tail[1]=SteamLibrary.diagnosticHint(tail[0]);
                         },()->{
                             status.setText("Wine log loaded");
-                            if(foreground)new AlertDialog.Builder(this).setTitle("Wine log · last 64 KiB")
+                            if(foreground)new AlertDialog.Builder(this).setTitle(legacyLog?"Shared log · environment unknown":"Wine log #"+lite.id+" · last 64 KiB")
                                 .setMessage(tail[1]+"\n\nReview the log for private information before sharing.")
                                 .setNeutralButton("Show log",(d,w)->{
                                     TextView log=new TextView(this);

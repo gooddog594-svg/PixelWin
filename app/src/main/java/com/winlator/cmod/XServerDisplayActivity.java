@@ -230,6 +230,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             getIntent().getBooleanExtra("steam_diagnostics", false));
         getSharedPreferences("startup", 0).edit()
             .putString("warning:" + id, report)
+            .putString("retry:" + id, "desktop".equals(target) || "steam".equals(target) ? target : "")
             .putLong("warningTime:" + id, System.currentTimeMillis())
             .putString("warningVersion:" + id, getString(R.string.pixelwin_version))
             .apply();
@@ -578,7 +579,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         ProcessHelper.removeAllDebugCallbacks();
         if (enableLogs) {
             LogView.setFilename(getExecutable());
-            ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this));
+            ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this, getIntent().getIntExtra("container_id", 0)));
         }
 
         // Retrieve secondary executable and delay

@@ -14,18 +14,17 @@ import com.winlator.cmod.core.Callback;
 import com.winlator.cmod.core.UnitUtils;
 import com.winlator.cmod.widget.LogView;
 
-import java.io.BufferedWriter;
-import java.io.FileWriter;
+import com.winlator.cmod.core.WineLog;
 import java.io.IOException;
 
 public class DebugDialog extends ContentDialog implements Callback<String> {
     private final LogView logView;
     private static boolean paused = false;
-    private BufferedWriter writer;
-    private int written;
-    private static final int MAX_CHARS = 262144;
+    private WineLog writer;
 
-    public DebugDialog(@NonNull Context context) {
+    public DebugDialog(@NonNull Context context) { this(context, 0); }
+
+    public DebugDialog(@NonNull Context context, int environmentId) {
         super(context, R.layout.debug_dialog);
         setIcon(R.drawable.icon_debug);
         setTitle(context.getString(R.string.logs));
@@ -46,7 +45,7 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
         });
         llBottomBarPanel.addView(toolbarView);
         try {
-            writer = new BufferedWriter(new FileWriter(new java.io.File(context.getFilesDir(), "last-wine-debug.txt")));
+            writer = new WineLog(WineLog.file(context.getFilesDir(), environmentId));
         }
         catch (IOException e) {
             android.util.Log.w("PixelWin", "Cannot save debug log", e);
@@ -59,10 +58,7 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
         if (!getPaused()) logView.append(bounded+"\n");
         if (writer == null) return;
         try {
-            if (written + bounded.length() + 1 > MAX_CHARS) { closeLog(); return; }
-            writer.write(bounded + "\n");
-            written += bounded.length() + 1;
-            writer.flush();
+            writer.append(bounded);
         }
         catch (IOException e) {
             closeLog();
