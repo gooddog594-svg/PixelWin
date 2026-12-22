@@ -922,29 +922,27 @@ public final class LiteActivity extends AppCompatActivity {
         boolean[] valid={false};
         task(()->valid[0]=RuntimePack.verify(RuntimeStore.file(this),RuntimeStore.SHA),()->{
             if(valid[0])status.setText("Runtime archive verified • SHA-256 matches");
-            else new AlertDialog.Builder(this).setTitle("Damaged runtime archive")
-                .setMessage("Download a verified replacement (700 MB)? Installed games and settings stay in place.")
-                .setNegativeButton("Cancel",null).setPositiveButton("Download",(d,w)->task(()->{
-                    RuntimeStore.closeArchive();
-                    Transfer.resume(new java.net.URL(RuntimeStore.URL),RuntimeStore.file(this),RuntimePack.FULL,RuntimeStore.SHA,this::runtimeProgress);
-                },()->status.setText("Runtime archive replaced and verified."))).show();
+            else if(foreground && !isFinishing())setupOptions(true);
+            else status.setText("Damaged runtime archive. Open Check runtime archive to replace it.");
         });
         status.setText("Checking runtime archive…");
     }
-    void setupOptions(){
+    void setupOptions(){setupOptions(false);}
+    void setupOptions(boolean damaged){
         File pack=RuntimeStore.file(this);
-        long partial=new File(pack.getPath()+".partial").length();
-        boolean resumable=partial>0 && partial<=RuntimePack.FULL;
-        String info=RuntimePack.installed(pack)?"Saved runtime found. PixelWin will verify it first.":
-            resumable?"Saved download: "+partial/1000000+" MB of 700 MB.":"Download size: 700 MB.";
-        new AlertDialog.Builder(this).setTitle("Lite setup")
+        long partial=StartupCheck.savedBytes(pack);
+        boolean resumable=partial>0;
+        String info=damaged?"Verification failed. Replace the archive to restore startup files. Installed games and settings stay in place.\n\n":
+            RuntimePack.installed(pack)?"Saved runtime found. PixelWin will verify it first.\n\n":"";
+        info+=resumable?"Saved download: "+partial/1000000+" MB of 700 MB. A restart may need the full download.":"Download size: 700 MB.";
+        new AlertDialog.Builder(this).setTitle(damaged?"Damaged runtime archive":"Lite setup")
             .setMessage(info+"\nFree space: "+pack.getParentFile().getUsableSpace()/1000000+" MB.\n\nOr choose Winlator-Cmod-v13.1.1.apk from your phone. PixelWin checks the file before using it.")
-            .setPositiveButton(resumable?"Resume":"Continue",(dialog,which)->setup(null))
+            .setPositiveButton(resumable?"Resume":damaged?"Download":"Continue",(dialog,which)->setup(null))
             .setNeutralButton("Choose file",(dialog,which)->{
                 try {
                     startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),9);
-                } catch(ActivityNotFoundException e){error("No file picker available.");}
+                } catch(ActivityNotFoundException | SecurityException e){error("File picker unavailable. Try the runtime download.");}
             }).setNegativeButton("Cancel",null).show();
     }
     void setup(android.net.Uri local){
@@ -962,7 +960,7 @@ public final class LiteActivity extends AppCompatActivity {
                         if(c.id==savedId && LiteRecovery.usable(c.getRootDir())){archiveOnly=true;break;}
                     }
                 }
-                long needed=LiteRecovery.requiredSpace(archiveOnly,RuntimePack.FULL,local!=null?0:new File(pack.getPath()+".partial").length());
+                long needed=LiteRecovery.requiredSpace(archiveOnly,RuntimePack.FULL,local!=null?0:StartupCheck.savedBytes(pack));
                 long missing=needed-pack.getParentFile().getUsableSpace();
                 if(missing>0)throw new IOException("Free another "+((missing+999999)/1000000)+" MB and retry.");
                 if(local==null){

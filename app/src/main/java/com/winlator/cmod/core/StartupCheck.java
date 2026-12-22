@@ -46,21 +46,27 @@ public final class StartupCheck {
         return String.join("\n", problems);
     }
 
+    public static long savedBytes(File pack) {
+        File partial = new File(pack.getPath() + ".partial");
+        if (!Files.isRegularFile(partial.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) return 0;
+        long length = partial.length();
+        return length <= RuntimePack.FULL ? length : 0;
+    }
+
     public static String archiveStatus(File pack, String hash) {
-        if (!pack.isFile()) {
-            File partial = new File(pack.getPath() + ".partial");
-            if (partial.length() > 0 && partial.length() <= RuntimePack.FULL)
-                return "Download interrupted · " + (100 * partial.length() / RuntimePack.FULL)
-                        + "% saved. Resume Lite setup.";
-            return "Runtime archive not installed. Start Lite setup.";
-        }
+        long bytes = savedBytes(pack);
+        String progress = bytes == 0 ? "" : bytes == RuntimePack.FULL
+                ? "Download complete. Resume Lite setup to verify the file."
+                : "Download interrupted · " + (100 * bytes / RuntimePack.FULL) + "% saved. Resume Lite setup.";
+        if (!pack.isFile()) return bytes > 0 ? progress : "Runtime archive not installed. Start Lite setup.";
         try {
             if (RuntimePack.verify(pack, hash))
                 return "Runtime archive verified · " + (RuntimePack.compactSize(pack) ? "compact" : "full");
         } catch (Exception ignored) {
             return "Cannot read runtime archive. Check storage and retry setup.";
         }
-        return "Runtime archive failed verification. Replace it through Lite setup or Check runtime archive.";
+        return "Runtime archive failed verification. Replace it through Lite setup or Check runtime archive."
+                + (progress.isEmpty() ? "" : "\n" + progress);
     }
 
     private static String mapping(File prefix, File drive) {

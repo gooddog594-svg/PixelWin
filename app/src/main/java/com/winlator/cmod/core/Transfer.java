@@ -21,6 +21,8 @@ public final class Transfer {
     public static synchronized void resume(URL url, File target, long size, String sha,
                                            LongConsumer progress) throws Exception {
         File partial=new File(target.getPath()+".partial");
+        if(java.nio.file.Files.isSymbolicLink(partial.toPath()) || (partial.exists() && !partial.isFile()))
+            throw new IOException("The partial download is not a regular file. Choose a verified local copy instead.");
         if(partial.length()>size && !partial.delete())throw new IOException("Cannot reset download");
         long offset=partial.length();
         while(offset<size){

@@ -68,6 +68,11 @@ public class TransferTest {
         }
         Transfer.resume(refusedRange(200,"abc",3),dst,3,sha,n->{});
         if(Files.exists(part)||!Files.readString(dst.toPath()).equals("abc"))throw new AssertionError();
+        Files.createSymbolicLink(part,dst.toPath());
+        try{Transfer.resume(server(200,null,"bad",null),dst,3,sha,n->{});throw new AssertionError("linked partial");}
+        catch(IOException expected){if(!expected.getMessage().contains("regular file"))throw expected;}
+        if(!Files.readString(dst.toPath()).equals("abc"))throw new AssertionError("changed target");
+        Files.delete(part);
         System.out.println("HTTP 416 recovery, bounded retry, response size and partial preservation passed");
         System.out.println("Interrupted, malformed range, resume, full restart and invalid digest passed");
     }

@@ -1,4 +1,4 @@
-# PixelWin 0.1.50-dev · experimental ARM64 build
+# PixelWin 0.1.51-dev · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. The launcher is tested on an Android 17 emulator without ARM guest libraries. A physical Pixel 8a, Wine, Steam sign-in and game launches still need device testing. Do not rely on the preview for important files or Steam credentials.
 
@@ -11,6 +11,8 @@ Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. N
 5. After returning, open **View last Wine debug log** for missing DLL names and file errors. Check **Steam troubleshooting** for update failures. Review private details before sharing any logs.
 
 ## Recovering a download or Steam location
+
+For a damaged archive, open **Check runtime archive → Choose file** to use a local copy of `Winlator-Cmod-v13.1.1.apk`. PixelWin verifies it before replacing the stored file. An interrupted replacement also appears in **Check startup files**, even when the old archive is damaged.
 
 If the server refuses a saved download offset (HTTP 416), PixelWin retries once from the beginning. A fresh runtime download can use about 700 MB. A wrong response size or failed second request leaves the previous partial file in place until a new response is accepted. The complete download still needs to pass SHA-256 verification.
 

@@ -16,6 +16,17 @@ public class StartupCheckTest {
             contains(StartupCheck.archiveStatus(pack.toFile(),"invalid"),"Resume Lite setup");
             Files.writeString(pack,"damaged");
             contains(StartupCheck.archiveStatus(pack.toFile(),"invalid"),"failed verification");
+            contains(StartupCheck.archiveStatus(pack.toFile(),"invalid"),"Resume Lite setup");
+            Path partial=root.resolve("pack.zip.partial");
+            try(var data=new java.io.RandomAccessFile(partial.toFile(),"rw")) {
+                data.setLength(699660031L);
+                contains(StartupCheck.archiveStatus(pack.toFile(),"invalid"),"Download complete");
+                data.setLength(699660032L);
+                if(StartupCheck.savedBytes(pack.toFile())!=0)throw new AssertionError("oversized partial");
+            }
+            Files.delete(partial);
+            Files.createSymbolicLink(partial,pack);
+            if(StartupCheck.savedBytes(pack.toFile())!=0)throw new AssertionError("linked partial");
             File image=root.resolve("image").toFile();
             contains(StartupCheck.inspect(image,null,true,false),"not installed");
             for(String path:StartupCheck.requiredFiles()) {

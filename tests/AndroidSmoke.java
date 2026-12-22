@@ -35,6 +35,11 @@ public class AndroidSmoke {
         }
         Files.write(archive.toPath(), new byte[]{1,2,3});
         check(report.invoke(null, archive, "unused").toString().contains("failed verification"), "corrupt pack");
+        try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(partial,"rw")) {
+            file.setLength(350000000L);
+            String replacement = report.invoke(null,archive,"unused").toString();
+            check(replacement.contains("failed verification") && replacement.contains("50% saved"),replacement);
+        }
         System.out.println("Android partial, oversized and damaged runtime checks passed");
         Path home = new File(args[0], "xuser-7").toPath();
         Path drive = home.resolve(".wine/drive_c");
