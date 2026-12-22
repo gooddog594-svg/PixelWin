@@ -213,7 +213,7 @@ public final class LiteActivity extends AppCompatActivity {
         desktop.setOrientation(LinearLayout.VERTICAL);
         desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(desktop);
-        row("PIXELWIN    /    0.1.20    DEV",12,MINT).setLetterSpacing(.14f);
+        row("PIXELWIN    /    0.1.21    DEV",12,MINT).setLetterSpacing(.14f);
         row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;
@@ -261,7 +261,8 @@ public final class LiteActivity extends AppCompatActivity {
                     .setTitle("Steam startup diagnostics")
                     .setMessage(com.winlator.cmod.core.SteamLibrary.clientStatus(drive(""))+
                         "\n\nTry the diagnostic launch. If Steam shows an error, open the in-session Logs menu and inspect Wine errors. Logs may contain private paths or account details; review before sharing."+
-                        "\n\nSafe-mode launch also disables Steam's browser sandbox and GPU process, which are common Wine failure points. Use it to test startup, not as the everyday way to browse the store.")
+                        "\n\nSafe-mode launch also disables Steam's browser sandbox and GPU process, which are common Wine failure points. Use it to test startup, not as the everyday way to browse the store."+
+                        "\n\nSteam safe mode preference: "+(getSharedPreferences("output",0).getBoolean("steamSafeMode",false)?"On":"Off")+" (Configure).")
                     .setNegativeButton("Close",null)
                     .setNeutralButton("Safe-mode launch",(d,w)->launch("steam",true,true))
                     .setPositiveButton("Diagnostic launch",(d,w)->launch("steam",true,false)).show());
