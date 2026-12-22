@@ -330,8 +330,14 @@ public final class SteamLibrary {
     private static final Pattern MISSING_DLL = Pattern.compile(
         "(?i)import_dll[ \\t]+library[ \\t]+([a-z0-9_.+-]{1,120}\\.dll)[ \\t]+(?:\\(which is needed by ([^\\r\\n]+)\\)[ \\t]+)?not found");
     private static final Pattern MODULE_NAME = Pattern.compile("(?i)[a-z0-9_.+ -]{1,100}\\.(?:dll|exe)");
+    private static final String LOAD_STATUS =
+        "(?:0x)?(c0000135|c000007b|c0000034|c000003a|c0000022|c0000142|c0000139)\\b";
     private static final Pattern OPEN_ERROR = Pattern.compile(
-        "(?i)wine: failed to open [\"']([^\\r\\n\"']+)[\"']:\\s*(?:0x)?(c0000135|c000007b|c0000034|c000003a)\\b");
+        "(?i)wine: failed to open [\"']([^\\r\\n\"']+)[\"']:\\s*" + LOAD_STATUS);
+    private static final Pattern IMPORT_ERROR = Pattern.compile(
+        "(?i)loader_init\\s+importing dlls for L?[\"']([^\\r\\n\"']+)[\"'] failed,\\s*status\\s+" + LOAD_STATUS);
+    private static final Pattern LOAD_ERROR = Pattern.compile(
+        "(?i)wine: could not load (?:L?[\"'])?([^\\r\\n\"']{1,512}?\\.(?:dll|exe))[\"']?,\\s*status\\s+" + LOAD_STATUS);
 
     private static String moduleName(String raw) {
         if (raw == null) return "";
@@ -350,12 +356,21 @@ public final class SteamLibrary {
                 item = "Missing " + missing.group(1) + (owner.isEmpty() ? "" : " · needed by " + owner);
             } else {
                 Matcher open = OPEN_ERROR.matcher(line);
-                if (!open.find()) continue;
+                if (!open.find()) {
+                    open = IMPORT_ERROR.matcher(line);
+                    if (!open.find()) {
+                        open = LOAD_ERROR.matcher(line);
+                        if (!open.find()) continue;
+                    }
+                }
                 String name = moduleName(open.group(1));
                 if (name.isEmpty()) name = "Windows program";
                 String code = open.group(2).toLowerCase(Locale.ROOT);
                 String reason = code.equals("c000007b") ? "invalid image format" :
                     code.equals("c0000135") ? "a required DLL was unavailable" :
+                    code.equals("c0000022") ? "access denied" :
+                    code.equals("c0000142") ? "DLL initialization failed" :
+                    code.equals("c0000139") ? "required entry point missing" :
                     code.equals("c000003a") ? "path not found" : "file not found";
                 item = name + " · " + reason + " (" + code + ")";
             }

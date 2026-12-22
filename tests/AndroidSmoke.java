@@ -41,6 +41,9 @@ public class AndroidSmoke {
             check(replacement.contains("failed verification") && replacement.contains("50% saved"),replacement);
         }
         System.out.println("Android partial, oversized and damaged runtime checks passed");
+        String hint = SteamLibrary.diagnosticHint(
+                "0044:err:module:loader_init Importing dlls for L\"C:\\private\\Steam.exe\" failed, status c0000142");
+        check(hint.contains("Steam.exe · DLL initialization failed") && !hint.contains("private"), "Wine summary");
         Path home = new File(args[0], "xuser-7").toPath();
         Path drive = home.resolve(".wine/drive_c");
         Files.createDirectories(drive.resolve("windows"));

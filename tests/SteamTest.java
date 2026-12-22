@@ -56,6 +56,15 @@ public class SteamTest {
     if(!wineSummary.contains("needed by Steam.exe") || !wineSummary.contains("Game.exe · a required DLL")
         || wineSummary.contains("private") || wineSummary.indexOf("Example.dll")!=wineSummary.lastIndexOf("Example.dll"))
         throw new AssertionError(wineSummary);
+    String boot=SteamLibrary.diagnosticHint(
+        "wine: could not load kernel32.dll, status c0000135\n"+
+        "00ac:err:module:loader_init Importing dlls for L\"C:\\\\private\\\\Steam.exe\" failed, status c0000142\n"+
+        "wine: failed to open 'C:\\private\\SteamSetup.exe': 0xC0000022\n"+
+        "wine: could not load \"C:\\private\\steamui.dll\", status c0000139");
+    if(!boot.contains("kernel32.dll") || !boot.contains("Steam.exe · DLL initialization failed")
+        || !boot.contains("SteamSetup.exe · access denied") || !boot.contains("steamui.dll · required entry point missing")
+        || boot.contains("private"))throw new AssertionError(boot);
+    System.out.println("Wine loader, setup permission and DLL entry point summaries passed");
     StringBuilder repeated=new StringBuilder();
     for(int n=0;n<9;n++)repeated.append("err:module:import_dll Library file"+n+".dll not found\n");
     String recent=SteamLibrary.diagnosticHint(repeated.toString());

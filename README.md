@@ -1,4 +1,4 @@
-# PixelWin 0.1.51-dev · experimental ARM64 build
+# PixelWin 0.1.52-dev · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. The launcher is tested on an Android 17 emulator without ARM guest libraries. A physical Pixel 8a, Wine, Steam sign-in and game launches still need device testing. Do not rely on the preview for important files or Steam credentials.
 
@@ -9,6 +9,8 @@ Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. N
 3. If the desktop opens but Steam is missing, use **Search C: for Steam** or **Find Steam in other environments**. Choose the folder containing the installed `steam.exe`. The downloaded `SteamSetup.exe` is only the installer.
 4. Open **Last startup warning → Retry with logs**. Retrying Steam setup verifies the installer again and may download it. Retrying a game checks its installation and mapped drive first. The diagnostic run uses the virtual desktop and replaces the selected environment’s Wine log.
 5. After returning, open **View last Wine debug log** for missing DLL names and file errors. Check **Steam troubleshooting** for update failures. Review private details before sharing any logs.
+
+Wine log summaries also recognise loader errors for Windows programs and DLLs. An access error, a missing entry point and a DLL that failed to initialise have different causes. A named executable can be the program affected by a missing dependency. Check the surrounding log lines before replacing files.
 
 ## Recovering a download or Steam location
 
