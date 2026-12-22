@@ -206,6 +206,12 @@ public class SteamTest {
         catch(IllegalArgumentException expected){}
         try {SteamLibrary.command(drive.toFile(),"game:20 -bad",true);throw new AssertionError();}
         catch(IllegalArgumentException expected){}
+        if(!SteamLibrary.safeMode("steam",false,true) || !SteamLibrary.safeMode("game:20",false,true)
+           || SteamLibrary.safeMode("steam",false,false) || SteamLibrary.safeMode("desktop",false,true)
+           || SteamLibrary.safeMode("setup",false,true) || SteamLibrary.safeMode("import",false,true)
+           || SteamLibrary.safeMode("game:20 -bad",false,true) || SteamLibrary.safeMode(null,false,true)
+           || !SteamLibrary.safeMode("steam",true,false))
+            throw new AssertionError("safe-mode preference scope");
         if(!SteamLibrary.clientStatus(drive.toFile()).contains("missing or empty"))throw new AssertionError("missing UI");
         if(SteamLibrary.hasUI(drive.toFile()))throw new AssertionError("missing UI");
         Files.createFile(steam.resolve("SteamUI.dll"));

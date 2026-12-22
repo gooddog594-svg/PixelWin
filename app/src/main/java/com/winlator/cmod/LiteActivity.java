@@ -442,6 +442,12 @@ public final class LiteActivity extends AppCompatActivity {
                 home();
             });
             row("Experimental. Skips the virtual desktop launcher and menu setup for Steam, games, imported apps and the graphics test. Turn off if a window closes early or input fails.",14,GRAY);
+            boolean steamSafe=graphics.getBoolean("steamSafeMode",false);
+            action("Steam safe mode · "+(steamSafe?"On":"Off"),false,()->{
+                graphics.edit().putBoolean("steamSafeMode",!steamSafe).apply();
+                home();
+            });
+            row("Applies the CEF sandbox/GPU workaround to every Steam and Steam game launch, without diagnostic logging. Leave off unless safe-mode launch is what makes Steam start; it weakens browser isolation.",14,GRAY);
             action("Output limit · "+ceiling+"p",false,()->{
                 int[] limits={720,900,1080};
                 String[] labels={"720p · Lowest GPU load","900p · Balanced","1080p · Full detail"};
@@ -749,6 +755,8 @@ public final class LiteActivity extends AppCompatActivity {
     void launch(String target){ launch(target,false,false); }
     void launch(String target,boolean diagnostics){ launch(target,diagnostics,false); }
     void launch(String target,boolean diagnostics,boolean safeMode){
+        safeMode=com.winlator.cmod.core.SteamLibrary.safeMode(target,safeMode,
+            getSharedPreferences("output",0).getBoolean("steamSafeMode",false));
         if("setup".equals(target) && (!drive("SteamSetup.exe").canRead() || drive("SteamSetup.exe").length()!=STEAM_BYTES)){
             error("Missing or incomplete C:\\SteamSetup.exe. Run Steam setup again.");
             return;

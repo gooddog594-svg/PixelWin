@@ -318,6 +318,14 @@ public final class SteamLibrary {
             || (target != null && target.startsWith("game:") && valid(target.substring(5)));
     }
 
+    // A saved safe-mode preference applies to the Steam client and to games
+    // launched through it, never to setup, desktop or imported apps. An
+    // explicit troubleshooting launch always counts.
+    public static boolean safeMode(String target, boolean requested, boolean preference) {
+        return requested || (preference && ("steam".equals(target)
+            || (target != null && target.startsWith("game:") && valid(target.substring(5)))));
+    }
+
     // Show only the module basename, never private paths from the Wine log.
     private static final Pattern MISSING_DLL = Pattern.compile(
         "(?i)import_dll[ \\t]+library[ \\t]+([a-z0-9_.+-]{1,120}\\.dll)[ \\t]+(?:\\(which is needed by ([^\\r\\n]+)\\)[ \\t]+)?not found");
