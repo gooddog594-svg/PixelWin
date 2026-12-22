@@ -276,7 +276,22 @@ public class SteamTest {
         if(!summary.contains("Skipped Steam files: 12") || !summary.contains("Showing the first eight") || summary.contains(test.toString()))
             throw new AssertionError(summary);
         System.out.println("C drive search, UI status, link exclusion and incomplete scan passed");
+        if(!SteamLibrary.savedIssue(drive.toFile()).isEmpty())throw new AssertionError("healthy override");
+        Files.write(custom,new byte[0]);
+        if(!SteamLibrary.savedIssue(drive.toFile()).contains("empty steam.exe"))throw new AssertionError("empty override");
+        Files.writeString(custom,"cut");
+        if(!SteamLibrary.savedIssue(drive.toFile()).contains("incomplete executable header"))throw new AssertionError("broken override");
         Files.delete(custom);
+        String fallback=SteamLibrary.fileReport(drive.toFile());
+        if(!fallback.contains("Fallback client") || !fallback.contains("path missing") || !fallback.contains("My Games"))
+            throw new AssertionError(fallback);
+        String pause=SteamLibrary.startupHold(drive.toFile(),false);
+        if(pause==null || !pause.contains("Saved Steam location unavailable"))throw new AssertionError(pause);
+        Files.write(custom,fixture(true));
+        if(!SteamLibrary.savedIssue(drive.toFile()).isEmpty() || !SteamLibrary.client(drive.toFile()).equals(custom.toFile()))
+            throw new AssertionError("saved selection lost");
+        Files.delete(custom);
+        System.out.println("Missing, empty, damaged and restored saved Steam locations passed");
         if(!SteamLibrary.client(drive.toFile()).equals(stub.toFile()))throw new AssertionError("stale path");
         if(!SteamLibrary.launch(drive.toFile(),"steam").directory.equals(stub.getParent().toFile()))
             throw new AssertionError("stale working directory");

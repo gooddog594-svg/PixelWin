@@ -28,8 +28,8 @@ public final class SteamLibrary {
 
     public static String missingClient(File drive) {
         StringBuilder report = new StringBuilder("Steam could not start. Checked these locations:");
-        String saved = savedPath(drive);
-        if (!saved.isEmpty()) report.append("\nSaved location unavailable: ").append(saved);
+        String issue = savedIssue(drive);
+        if (!issue.isEmpty()) report.append("\n").append(issue);
         for (String path : CLIENTS) {
             File file = standardClient(drive, path);
             report.append("\nC:\\").append(path.replace('/', '\\')).append("\\steam.exe — ")
@@ -126,7 +126,9 @@ public final class SteamLibrary {
         File exe = dir.isDirectory() ? child(dir, "steam.exe") : dir;
         if (!exe.getName().equalsIgnoreCase("steam.exe") || Files.isSymbolicLink(exe.toPath())
                 || !exe.getCanonicalFile().toPath().startsWith(drive.getCanonicalFile().toPath()) || !readable(exe))
-            throw new IOException("No readable steam.exe at " + input + ". Check the folder and filename.");
+            throw new IOException(input + " — " + (Files.isSymbolicLink(exe.toPath()) ? "symbolic link skipped"
+                : !exe.exists() ? "path missing" : !exe.isFile() ? "expected a steam.exe file"
+                : exe.length() == 0 ? "empty steam.exe" : "cannot use this steam.exe"));
         String problem = imageProblem(exe);
         if (problem != null) throw new IOException(input + " — " + problem);
         return exe;
@@ -240,6 +242,18 @@ public final class SteamLibrary {
             Files.write(temp.toPath(), path.getBytes(StandardCharsets.UTF_8));
             Files.move(temp.toPath(), saved.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally { temp.delete(); }
+    }
+
+    public static String savedIssue(File drive) {
+        String saved = savedPath(drive);
+        if (saved.isEmpty()) return "";
+        try {
+            resolveCustom(drive, saved);
+            return "";
+        } catch (IOException e) {
+            return "Saved Steam location unavailable. " + e.getMessage()
+                + "\nUse Search C: for Steam or Choose Steam location.";
+        }
     }
 
     public static File client(File drive) {
@@ -382,6 +396,8 @@ public final class SteamLibrary {
 
     public static String startupHold(File drive, boolean pendingSetup) {
         if (pendingSetup) return "Steam setup is waiting. Resume or dismiss it before automatic startup.";
+        String issue = savedIssue(drive);
+        if (!issue.isEmpty()) return "Automatic startup paused. " + issue;
         if (client(drive) == null) return missingClient(drive);
         if (!hasUI(drive)) return "Automatic startup paused. Open Steam manually to finish updating or check Steam troubleshooting.";
         return null;
@@ -391,7 +407,10 @@ public final class SteamLibrary {
         File exe = client(drive);
         if (exe == null) return missingClient(drive);
         File folder = exe.getParentFile();
-        StringBuilder report = new StringBuilder("C:\\")
+        String issue = savedIssue(drive);
+        StringBuilder report = new StringBuilder();
+        if (!issue.isEmpty()) report.append(issue).append("\n\nFallback client · ");
+        report.append("C:\\")
             .append(drive.toPath().relativize(folder.toPath()).toString().replace('/', '\\'));
         for (String name : new String[]{"steam.exe", "steamui.dll", "steamclient.dll", "steamclient64.dll"}) {
             File f = child(folder, name);

@@ -377,6 +377,7 @@ public final class LiteActivity extends AppCompatActivity {
                     .setTitle("Steam startup diagnostics")
                     .setMessage(report[0]+"\n\nFile sizes alone cannot confirm Steam works. Some versions omit optional files. Review logs for private details before sharing.")
                     .setNegativeButton("Close",null)
+                    .setNeutralButton("Search C:",(d,w)->searchSteamDrive())
                     .setPositiveButton(installed?"Diagnostic launch":"Check desktop",
                             (d,w)->launch(installed?"steam":"desktop",true)).show();
                     });
@@ -752,6 +753,20 @@ public final class LiteActivity extends AppCompatActivity {
             return;
         }
         if(!foreground || isFinishing() || isDestroyed())return;
+        if("steam".equals(target)||target.startsWith("game:")){
+            String issue=SteamLibrary.savedIssue(drive(""));
+            if(!issue.isEmpty()){
+                new AlertDialog.Builder(this).setTitle("Use another Steam installation?")
+                    .setMessage(issue+"\n\nAvailable installation\n"+SteamLibrary.location(drive(""))+"\n\nYour saved location will stay unchanged.")
+                    .setPositiveButton("Use once",(d,w)->launchChecked(target,diagnostics))
+                    .setNeutralButton("Search C:",(d,w)->searchSteamDrive())
+                    .setNegativeButton("Cancel",null).show();
+                return;
+            }
+        }
+        launchChecked(target,diagnostics);
+    }
+    private void launchChecked(String target,boolean diagnostics){
         if(!diagnostics && ("steam".equals(target)||target.startsWith("game:"))
                 && !com.winlator.cmod.core.SteamLibrary.hasUI(drive(""))){
             new AlertDialog.Builder(this).setTitle("Steam setup may be incomplete")
