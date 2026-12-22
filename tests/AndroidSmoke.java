@@ -21,6 +21,21 @@ public class AndroidSmoke {
     }
 
     public static void main(String[] args) throws Exception {
+        // Exercise the APK's real archive checker in the disposable shell fixture.
+        File archive = new File(args[0], "runtime.zip");
+        File partial = new File(archive.getPath() + ".partial");
+        java.lang.reflect.Method report = Class.forName("com.winlator.cmod.core.StartupCheck")
+                .getMethod("archiveStatus", File.class, String.class);
+        try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(partial,"rw")) {
+            file.setLength(350000000L);
+            String progress = (String)report.invoke(null, archive, "unused");
+            check(progress.contains("50% saved") && progress.contains("Resume"), progress);
+            file.setLength(699660032L);
+            check(!report.invoke(null, archive, "unused").toString().contains("Resume"), "oversized partial");
+        }
+        Files.write(archive.toPath(), new byte[]{1,2,3});
+        check(report.invoke(null, archive, "unused").toString().contains("failed verification"), "corrupt pack");
+        System.out.println("Android partial, oversized and damaged runtime checks passed");
         Path home = new File(args[0], "xuser-7").toPath();
         Path drive = home.resolve(".wine/drive_c");
         Files.createDirectories(drive.resolve("windows"));
