@@ -73,6 +73,19 @@ public class SteamTest {
         if(!SteamLibrary.clientStatus(drive.toFile()).contains("missing or empty"))throw new AssertionError("missing UI");
         Files.writeString(steam.resolve("SteamUI.dll"),"test");
         if(!SteamLibrary.clientStatus(drive.toFile()).contains("present"))throw new AssertionError("present UI");
+        String incomplete=SteamLibrary.clientStatus(drive.toFile());
+        if(!incomplete.contains("steamclient.dll: missing") || !incomplete.contains("steamwebhelper.exe: missing"))
+            throw new AssertionError("incomplete client report: "+incomplete);
+        Files.writeString(steam.resolve("steamclient.dll"),"test");
+        Path helper=Files.createDirectories(steam.resolve("bin/cef/cef.win64")).resolve("steamwebhelper.exe");
+        Files.writeString(helper,"test");
+        String complete=SteamLibrary.clientStatus(drive.toFile());
+        if(!complete.contains("steamclient.dll: present") || !complete.contains("steamwebhelper.exe: present"))
+            throw new AssertionError("complete client report: "+complete);
+        Files.writeString(steam.resolve("steamclient.dll"),"");
+        if(!SteamLibrary.clientStatus(drive.toFile()).contains("steamclient.dll: empty"))
+            throw new AssertionError("empty client dll report");
+        Files.writeString(steam.resolve("steamclient.dll"),"test");
         if(!SteamLibrary.steamSession("steam") || !SteamLibrary.steamSession("setup") || !SteamLibrary.steamSession("game:20")
             || SteamLibrary.steamSession("desktop") || SteamLibrary.steamSession("game:20 -bad"))throw new AssertionError("service selection");
         for(String folder:new String[]{"Steam","Program Files (x86)/Steam"}){

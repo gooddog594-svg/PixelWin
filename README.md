@@ -80,8 +80,8 @@ Steam sessions now request normal Wine services and start with Steam's installat
 
 Phone optimisation also offers session-local brightness and keep-awake controls, plus an optional 30 FPS DXVK ceiling when Android Battery Saver is active at launch. This never raises a lower game limit or changes the display refresh rate. Android continues to manage thermal and battery protections. No physical battery savings have been measured.
 
-### Steam safe-mode launch and log tail (0.1.18, preference in 0.1.19)
+### Steam safe-mode launch and log tail (0.1.18, preference in 0.1.19, client file report in 0.1.20)
 
 **Steam troubleshooting** now also offers **Safe-mode launch**. It starts Steam with `-cef-disable-sandbox -cef-disable-gpu`, because Steam's Chromium UI sandbox and GPU process are common Wine failure points, and it keeps the diagnostic Wine log enabled. Disabling the sandbox weakens browser isolation, so use safe mode to test whether Steam starts, not as the everyday way to browse the store. If safe mode is what makes Steam start, **Configure → Steam safe mode** applies it to every Steam and Steam game launch without diagnostic logging; it stays off by default.
 
-The bounded private Wine log now keeps the most recent lines instead of stopping at the bound, marking where earlier lines were omitted. A long diagnostic session therefore still ends with the failure it was started to capture. Neither change is a confirmed device fix; Steam startup on the Pixel 8a still needs physical testing.
+Steam troubleshooting also reports whether `steamclient.dll` and `steamwebhelper.exe` are present, empty or missing, without treating optional files as proof Steam works. The bounded private Wine log now keeps the most recent lines instead of stopping at the bound, marking where earlier lines were omitted. A long diagnostic session therefore still ends with the failure it was started to capture. Neither change is a confirmed device fix; Steam startup on the Pixel 8a still needs physical testing.

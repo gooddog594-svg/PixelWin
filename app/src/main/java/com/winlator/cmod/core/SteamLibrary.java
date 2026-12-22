@@ -41,10 +41,41 @@ public final class SteamLibrary {
     public static String clientStatus(File drive) {
         File exe = client(drive);
         if (exe == null) return "Steam executable missing.";
-        File ui = child(exe.getParentFile(), "steamui.dll");
+        File dir = exe.getParentFile();
+        File ui = child(dir, "steamui.dll");
+        StringBuilder report = new StringBuilder();
         if (!ui.isFile() || ui.length() == 0)
-            return "steamui.dll is missing or empty. Run Steam setup again in the same folder.";
-        return "steamui.dll is present (" + ui.length() + " bytes). If it fails to load, check Wine DLL diagnostics.";
+            report.append("steamui.dll is missing or empty. Run Steam setup again in the same folder.");
+        else
+            report.append("steamui.dll is present (").append(ui.length())
+                  .append(" bytes). If it fails to load, check Wine DLL diagnostics.");
+        report.append("\nsteamclient.dll: ").append(fileState(child(dir, "steamclient.dll")));
+        report.append("\nsteamwebhelper.exe: ").append(webHelperState(dir));
+        report.append("\nFile presence alone cannot confirm Steam works; some versions omit optional files.");
+        return report.toString();
+    }
+
+    private static String fileState(File file) {
+        if (!file.isFile()) return "missing";
+        if (file.length() == 0) return "empty";
+        if (!file.canRead()) return "unreadable";
+        return "present (" + file.length() + " bytes)";
+    }
+
+    // The Chromium helper Steam's UI runs in; its folder name varies by build.
+    private static String webHelperState(File dir) {
+        String[][] candidates = {
+            {"bin", "cef", "cef.win64", "steamwebhelper.exe"},
+            {"bin", "cef", "cef.win7x64", "steamwebhelper.exe"},
+            {"bin", "steamwebhelper.exe"},
+            {"steamwebhelper.exe"}
+        };
+        for (String[] candidate : candidates) {
+            File file = dir;
+            for (String part : candidate) file = child(file, part);
+            if (file.isFile()) return fileState(file);
+        }
+        return "missing";
     }
 
     public static String command(File drive, String target) {
