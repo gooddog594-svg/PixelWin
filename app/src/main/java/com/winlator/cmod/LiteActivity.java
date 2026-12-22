@@ -213,7 +213,7 @@ public final class LiteActivity extends AppCompatActivity {
         desktop.setOrientation(LinearLayout.VERTICAL);
         desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(desktop);
-        row("PIXELWIN    /    0.1.16    DEV",12,MINT).setLetterSpacing(.14f);
+        row("PIXELWIN    /    0.1.18    DEV",12,MINT).setLetterSpacing(.14f);
         row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;
@@ -260,9 +260,11 @@ public final class LiteActivity extends AppCompatActivity {
                 action("Steam troubleshooting",false,()->new AlertDialog.Builder(this)
                     .setTitle("Steam startup diagnostics")
                     .setMessage(com.winlator.cmod.core.SteamLibrary.clientStatus(drive(""))+
-                        "\n\nTry the diagnostic launch. If Steam shows an error, open the in-session Logs menu and inspect Wine errors. Logs may contain private paths or account details; review before sharing.")
+                        "\n\nTry the diagnostic launch. If Steam shows an error, open the in-session Logs menu and inspect Wine errors. Logs may contain private paths or account details; review before sharing."+
+                        "\n\nSafe-mode launch also disables Steam's browser sandbox and GPU process, which are common Wine failure points. Use it to test startup, not as the everyday way to browse the store.")
                     .setNegativeButton("Close",null)
-                    .setPositiveButton("Diagnostic launch",(d,w)->launch("steam",true)).show());
+                    .setNeutralButton("Safe-mode launch",(d,w)->launch("steam",true,true))
+                    .setPositiveButton("Diagnostic launch",(d,w)->launch("steam",true,false)).show());
                 if(new File(getFilesDir(),"last-wine-debug.txt").isFile())
                     action("View last Wine debug log",false,()->task(()->{},()->{
                         try {
@@ -508,13 +510,13 @@ public final class LiteActivity extends AppCompatActivity {
     }
     void manager(int id){startActivity(new Intent(this,MainActivity.class).putExtra("selected_menu_item_id",id));}
     File drive(String path){return new File(lite.getRootDir(),".wine/drive_c/"+path);}
-    void launch(String target){ launch(target,false); }
-    void launch(String target,boolean diagnostics){
+    void launch(String target){ launch(target,false,false); }
+    void launch(String target,boolean diagnostics,boolean safeMode){
         if(("steam".equals(target)||target.startsWith("game:")) && !steamInstalled()){
             error("Steam was moved or removed. Check its installation.");
             return;
         }
-        startActivity(new Intent(this,XServerDisplayActivity.class).putExtra("container_id",lite.id).putExtra("pixelwin",target).putExtra("steam_diagnostics",diagnostics));
+        startActivity(new Intent(this,XServerDisplayActivity.class).putExtra("container_id",lite.id).putExtra("pixelwin",target).putExtra("steam_diagnostics",diagnostics).putExtra("steam_safe_mode",safeMode));
     }
     private static String profileLabel(int i){
         int fps=OutputScale.cap(i);

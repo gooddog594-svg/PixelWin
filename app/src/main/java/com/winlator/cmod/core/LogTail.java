@@ -1,0 +1,64 @@
+package com.winlator.cmod.core;
+
+import java.io.BufferedWriter;
+import java.io.File;
+import java.io.FileWriter;
+import java.io.IOException;
+
+/**
+ * Bounded log file that keeps the most recent lines.
+ *
+ * Wine diagnostics can produce far more output than the bound before the
+ * failure that matters, so keeping only the head loses the actual error.
+ * Lines are appended to the file as they arrive; once the bound is passed
+ * the oldest half is dropped and the file is rewritten, which keeps the
+ * rewrite cost amortised instead of paying it for every line.
+ */
+public final class LogTail {
+    static final String OMITTED = "[earlier log lines omitted]\n";
+    private static final int MAX_LINE_CHARS = 4096;
+
+    private final File file;
+    private final int maxChars;
+    private final StringBuilder tail = new StringBuilder();
+    private BufferedWriter writer;
+    private boolean omitted;
+
+    public LogTail(File file, int maxChars) throws IOException {
+        if (maxChars < MAX_LINE_CHARS) throw new IllegalArgumentException("Log bound too small");
+        this.file = file;
+        this.maxChars = maxChars;
+        this.writer = new BufferedWriter(new FileWriter(file));
+    }
+
+    public synchronized void append(String line) throws IOException {
+        if (writer == null) return;
+        String bounded = line.length() > MAX_LINE_CHARS ? line.substring(0, MAX_LINE_CHARS) : line;
+        String entry = bounded + "\n";
+        tail.append(entry);
+        if (tail.length() > maxChars) {
+            int drop = tail.length() - maxChars / 2;
+            int newline = tail.indexOf("\n", drop);
+            tail.delete(0, newline >= 0 ? newline + 1 : drop);
+            omitted = true;
+            rewrite();
+        } else {
+            writer.write(entry);
+            writer.flush();
+        }
+    }
+
+    private void rewrite() throws IOException {
+        writer.close();
+        writer = new BufferedWriter(new FileWriter(file));
+        if (omitted) writer.write(OMITTED);
+        writer.write(tail.toString());
+        writer.flush();
+    }
+
+    public synchronized void close() {
+        if (writer == null) return;
+        try { writer.close(); } catch (IOException ignored) {}
+        writer = null;
+    }
+}

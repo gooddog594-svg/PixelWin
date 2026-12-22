@@ -40,10 +40,18 @@ public final class SteamLibrary {
     }
 
     public static String command(File drive, String target) {
+        return command(drive, target, false);
+    }
+
+    // Safe mode is a troubleshooting fallback, not the default: Steam's UI is
+    // Chromium (CEF), whose sandbox and GPU process are common Wine failure
+    // points, but disabling the sandbox weakens browser isolation.
+    public static String command(File drive, String target, boolean safeMode) {
         File exe = client(drive);
         if (exe == null) throw new IllegalStateException("Steam is no longer installed");
         String relative = drive.toPath().relativize(exe.toPath()).toString().replace('/', '\\');
         String command = "/dir \"C:\\" + relative.substring(0, relative.lastIndexOf('\\')) + "\" \"" + exe.getName() + "\"";
+        if (safeMode) command += " -cef-disable-sandbox -cef-disable-gpu";
         if ("steam".equals(target)) return command;
         if (target != null && target.startsWith("game:") && valid(target.substring(5)))
             return command + " -applaunch " + target.substring(5);

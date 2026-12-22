@@ -419,7 +419,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
         enableLogs = preferences.getBoolean("enable_wine_debug", false)
                 || preferences.getBoolean("enable_box86_64_logs", false)
-                || getIntent().getBooleanExtra("steam_diagnostics", false);
+                || getIntent().getBooleanExtra("steam_diagnostics", false)
+                || getIntent().getBooleanExtra("steam_safe_mode", false);
         Menu menu = navigationView.getMenu();
         menu.findItem(R.id.main_menu_logs).setVisible(enableLogs);
         menu.findItem(R.id.main_menu_logs).setEnabled(enableLogs);
@@ -563,7 +564,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         String selected=getIntent().getStringExtra("pixelwin");
         int directOverride=selected!=null && selected.startsWith("game:")
                 ? getSharedPreferences("profiles",0).getInt("direct:"+selected.substring(5),0) : 0;
-        directLaunch=shortcut==null && !getIntent().getBooleanExtra("steam_diagnostics", false) && com.winlator.cmod.core.SteamLibrary.directLaunch(
+        directLaunch=shortcut==null && !getIntent().getBooleanExtra("steam_diagnostics", false)
+                && !getIntent().getBooleanExtra("steam_safe_mode", false) && com.winlator.cmod.core.SteamLibrary.directLaunch(
                 selected,getSharedPreferences("output",0).getBoolean("direct",false),directOverride);
         if(selected!=null && selected.startsWith("game:")){
             SharedPreferences profiles=getSharedPreferences("profiles",0);
@@ -1801,7 +1803,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             envVars.put("WINEDLLOVERRIDES", com.winlator.cmod.core.SteamLibrary.skipMenuBuilder(
                     envVars.get("WINEDLLOVERRIDES")));
         }
-        if (getIntent().getBooleanExtra("steam_diagnostics", false))
+        if (getIntent().getBooleanExtra("steam_diagnostics", false)
+                || getIntent().getBooleanExtra("steam_safe_mode", false))
             envVars.put("WINEDEBUG", "-all,err+all,warn+module");
         guestProgramLauncherComponent.setEnvVars(envVars);
         guestProgramLauncherComponent.setTerminationCallback((status) -> finish());
@@ -2739,7 +2742,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             else if ("steam".equals(launch) || (launch!=null && launch.startsWith("game:")
                     && com.winlator.cmod.core.SteamLibrary.valid(launch.substring(5))))
                 args = com.winlator.cmod.core.SteamLibrary.command(
-                        new File(container.getRootDir(), ".wine/drive_c"),launch);
+                        new File(container.getRootDir(), ".wine/drive_c"),launch,
+                        getIntent().getBooleanExtra("steam_safe_mode", false));
             else if ("import".equals(launch)) args = "\"C:\\PixelWin.exe\"";
             else if (envVars.has("EXTRA_EXEC_ARGS")) {
                 args += " " + envVars.get("EXTRA_EXEC_ARGS");
