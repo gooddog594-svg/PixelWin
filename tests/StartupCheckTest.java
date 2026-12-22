@@ -38,6 +38,12 @@ public class StartupCheckTest {
             contains(first,"first launch");
             contains(first,"No usable client");
             if(first.contains("private name") || first.contains(root.toString()))throw new AssertionError(first);
+            Path setting=prefix.resolve("drive_c/.pixelwin-steam-path");
+            Files.writeString(setting,"C:/Private Folder/steam.exe");
+            String stale=StartupCheck.inspect(image,env.toFile(),true,true);
+            contains(stale,"Saved location unavailable");
+            if(stale.contains("Private Folder")) throw new AssertionError(stale);
+            Files.delete(setting);
             Files.createDirectories(prefix.resolve("dosdevices"));
             Files.createSymbolicLink(prefix.resolve("dosdevices/c:"),Paths.get("../drive_c"));
             String installed=StartupCheck.inspect(image,env.toFile(),true,false);

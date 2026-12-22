@@ -311,6 +311,19 @@ public class SteamTest {
         System.out.println("Steam, game, fallback and linked working directory checks passed");
         SteamLibrary.chooseClient(drive.toFile(),"");
         if(!SteamLibrary.savedPath(drive.toFile()).isEmpty())throw new AssertionError("reset");
+        Path setting=drive.resolve(".pixelwin-steam-path");
+        for(byte[] data:new byte[][]{new byte[0],new byte[2049],new byte[]{67,58,47,(byte)255},"C:/Valve\n".getBytes()}){
+            Files.write(setting,data);
+            String hold=SteamLibrary.startupHold(drive.toFile(),false);
+            if(hold==null || !hold.contains("Choose Steam location") || !SteamLibrary.savedPath(drive.toFile()).isEmpty())
+                throw new AssertionError("invalid selection accepted");
+        }
+        Files.delete(setting);
+        Files.createSymbolicLink(setting,drive.resolve("absent"));
+        if(SteamLibrary.savedIssue(drive.toFile()).isEmpty()) throw new AssertionError("broken link treated as automatic");
+        SteamLibrary.chooseClient(drive.toFile(),"");
+        if(!SteamLibrary.savedIssue(drive.toFile()).isEmpty()) throw new AssertionError("automatic selection blocked");
+        System.out.println("Damaged settings, invalid UTF-8, broken link and explicit reset passed");
         System.out.println("Custom locations, invalid paths, stale fallback and reset passed");
         System.out.println("Five client layouts, extra library, traversal, symlink and launch checks passed");
     } finally {

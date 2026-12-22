@@ -101,12 +101,32 @@ public final class SteamLibrary {
         return new File(drive, ".pixelwin-steam-path");
     }
 
+    // Only a missing setting means automatic selection. A damaged one needs a decision.
+    private static String readSelection(File drive) throws IOException {
+        java.nio.file.Path path = preference(drive).toPath();
+        if (Files.notExists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return "";
+        if (!Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("The Steam location setting is linked or inaccessible.");
+        byte[] buffer = new byte[2049];
+        int size = 0;
+        try (InputStream in = Files.newInputStream(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            while (size < buffer.length) {
+                int n = in.read(buffer, size, buffer.length - size);
+                if (n < 0) break;
+                size += n;
+            }
+        }
+        if (size == 0 || size == buffer.length) throw new IOException("Invalid setting length");
+        String value = StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(buffer,0,size)).toString();
+        if (value.length() > 400 || !value.regionMatches(true,0,"C:",0,2)
+                || !value.equals(value.trim()) || value.matches("(?s).*\\p{Cntrl}.*"))
+            throw new IOException("Invalid setting");
+        return value;
+    }
+
     public static String savedPath(File drive) {
-        File saved = preference(drive);
-        if (Files.isSymbolicLink(saved.toPath()) || !saved.isFile() || saved.length() > 2048) return "";
-        try {
-            return new String(Files.readAllBytes(saved.toPath()), StandardCharsets.UTF_8);
-        } catch (IOException ignored) { return ""; }
+        try { return readSelection(drive); }
+        catch (IOException | SecurityException | UnsupportedOperationException e) { return ""; }
     }
 
     private static File resolveCustom(File drive, String input) throws IOException {
@@ -245,7 +265,11 @@ public final class SteamLibrary {
     }
 
     public static String savedIssue(File drive) {
-        String saved = savedPath(drive);
+        String saved;
+        try { saved = readSelection(drive); }
+        catch (IOException | SecurityException | UnsupportedOperationException e) {
+            return "Cannot read the saved Steam location. Open Choose Steam location and select a folder or Use automatic.";
+        }
         if (saved.isEmpty()) return "";
         try {
             resolveCustom(drive, saved);

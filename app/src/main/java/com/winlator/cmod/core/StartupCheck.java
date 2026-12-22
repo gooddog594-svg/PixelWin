@@ -112,6 +112,8 @@ public final class StartupCheck {
         }
         File client = SteamLibrary.client(drive);
         out.append("\n\nSteam · ");
+        if (!SteamLibrary.savedIssue(drive).isEmpty())
+            out.append("Saved location unavailable. Check Choose Steam location.\n");
         if (client == null) out.append("No usable client found. Try Search C: for Steam.");
         else out.append(SteamLibrary.clientStatus(drive));
         return out.toString();
