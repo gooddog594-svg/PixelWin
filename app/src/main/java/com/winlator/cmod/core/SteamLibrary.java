@@ -407,9 +407,9 @@ public final class SteamLibrary {
         File exe = client(drive);
         if (exe == null) return missingClient(drive);
         File folder = exe.getParentFile();
-        String issue = savedIssue(drive);
+        String savedProblem = savedIssue(drive);
         StringBuilder report = new StringBuilder();
-        if (!issue.isEmpty()) report.append(issue).append("\n\nFallback client · ");
+        if (!savedProblem.isEmpty()) report.append(savedProblem).append("\n\nFallback client · ");
         report.append("C:\\")
             .append(drive.toPath().relativize(folder.toPath()).toString().replace('/', '\\'));
         for (String name : new String[]{"steam.exe", "steamui.dll", "steamclient.dll", "steamclient64.dll"}) {
