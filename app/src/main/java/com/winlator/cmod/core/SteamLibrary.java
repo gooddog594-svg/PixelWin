@@ -29,6 +29,14 @@ public final class SteamLibrary {
             || (target != null && target.startsWith("game:") && valid(target.substring(5)));
     }
 
+    // A saved safe-mode preference applies to the Steam client and to games
+    // launched through it, never to setup, desktop or imported apps. An
+    // explicit troubleshooting launch always counts.
+    public static boolean safeMode(String target, boolean requested, boolean preference) {
+        return requested || (preference && ("steam".equals(target)
+            || (target != null && target.startsWith("game:") && valid(target.substring(5)))));
+    }
+
     // Steam needs its own working directory, not Wine's system32 or the desktop.
     public static String clientStatus(File drive) {
         File exe = client(drive);

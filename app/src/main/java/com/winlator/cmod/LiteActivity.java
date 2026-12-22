@@ -213,7 +213,7 @@ public final class LiteActivity extends AppCompatActivity {
         desktop.setOrientation(LinearLayout.VERTICAL);
         desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(desktop);
-        row("PIXELWIN    /    0.1.18    DEV",12,MINT).setLetterSpacing(.14f);
+        row("PIXELWIN    /    0.1.19    DEV",12,MINT).setLetterSpacing(.14f);
         row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;
@@ -301,6 +301,12 @@ public final class LiteActivity extends AppCompatActivity {
                 home();
             });
             row("Experimental. Skips the virtual desktop launcher and menu setup for Steam, games, imported apps and the graphics test. Turn off if a window closes early or input fails.",14,GRAY);
+            boolean steamSafe=graphics.getBoolean("steamSafeMode",false);
+            action("Steam safe mode · "+(steamSafe?"On":"Off"),false,()->{
+                graphics.edit().putBoolean("steamSafeMode",!steamSafe).apply();
+                home();
+            });
+            row("Applies the CEF sandbox/GPU workaround to every Steam and Steam game launch, without diagnostic logging. Leave off unless safe-mode launch is what makes Steam start; it weakens browser isolation.",14,GRAY);
             action("Output limit · "+ceiling+"p",false,()->{
                 int[] limits={720,900,1080};
                 String[] labels={"720p · Lowest GPU load","900p · Balanced","1080p · Full detail"};
@@ -511,7 +517,9 @@ public final class LiteActivity extends AppCompatActivity {
     void manager(int id){startActivity(new Intent(this,MainActivity.class).putExtra("selected_menu_item_id",id));}
     File drive(String path){return new File(lite.getRootDir(),".wine/drive_c/"+path);}
     void launch(String target){ launch(target,false,false); }
-    void launch(String target,boolean diagnostics,boolean safeMode){
+    void launch(String target,boolean diagnostics,boolean requestedSafeMode){
+        final boolean safeMode=com.winlator.cmod.core.SteamLibrary.safeMode(target,requestedSafeMode,
+            getSharedPreferences("output",0).getBoolean("steamSafeMode",false));
         if(("steam".equals(target)||target.startsWith("game:")) && !steamInstalled()){
             error("Steam was moved or removed. Check its installation.");
             return;
