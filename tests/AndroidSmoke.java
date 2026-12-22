@@ -1,0 +1,56 @@
+import com.winlator.cmod.core.SteamLibrary;
+import com.winlator.cmod.core.WineDrive;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.io.File;
+
+// Runs on Android against the classes in the built APK. No guest code is executed.
+public class AndroidSmoke {
+    static byte[] fixture(boolean x64) {
+        var data=java.nio.ByteBuffer.allocate(1024).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        int optional=x64?240:224;
+        data.putShort(0,(short)0x5a4d).putInt(60,128).putInt(128,0x4550);
+        data.putShort(132,(short)(x64?0x8664:0x14c)).putShort(134,(short)1);
+        data.putShort(148,(short)optional).putShort(150,(short)2).putShort(152,(short)(x64?0x20b:0x10b));
+        data.putInt(152+optional+16,512).putInt(152+optional+20,512);
+        return data.array();
+    }
+
+    private static void check(boolean ok, String issue) {
+        if (!ok) throw new AssertionError(issue);
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path home = new File(args[0], "xuser-7").toPath();
+        Path drive = home.resolve(".wine/drive_c");
+        Files.createDirectories(drive.resolve("windows"));
+        WineDrive.activate(home.toFile(), "xuser");
+        WineDrive.ensureC(home.toFile());
+        check(Files.isSameFile(home.resolveSibling("xuser/.wine/dosdevices/c:"), drive), "C: mismatch");
+        File root = drive.toFile();
+        Path custom = Files.createDirectories(drive.resolve("My Games/Valve"));
+        Path exe = Files.write(custom.resolve("Steam.exe"), fixture(false));
+        byte[] dll = fixture(false);
+        dll[151] = 32;
+        Files.write(custom.resolve("SteamUI.dll"), dll);
+        SteamLibrary.chooseClient(root, "C:/My Games/Valve");
+        check(SteamLibrary.savedIssue(root).isEmpty(), "saved setting unreadable");
+        check(SteamLibrary.startupHold(root, false) == null, "healthy client blocked");
+        SteamLibrary.SteamLaunch launch = SteamLibrary.launch(root, "game:10");
+        check(launch.directory.equals(custom.toFile()), "working directory");
+        check(launch.command.endsWith("Steam.exe -applaunch 10"), "game command");
+        Files.createDirectories(drive.resolve("Steam"));
+        Files.write(drive.resolve("Steam/steam.exe"), fixture(true));
+        Files.write(drive.resolve("Steam/steamui.dll"), dll);
+        Files.delete(exe);
+        check(SteamLibrary.startupHold(root,false) != null, "silent fallback");
+        check(SteamLibrary.fileReport(root).contains("Fallback client"), "missing recovery option");
+        Files.write(exe, fixture(false));
+        check(exe.toFile().equals(SteamLibrary.client(root)), "original client not restored");
+        Files.write(drive.resolve(".pixelwin-steam-path"), new byte[0]);
+        check(SteamLibrary.startupHold(root,false) != null, "empty setting treated as automatic");
+        SteamLibrary.chooseClient(root, "");
+        check(SteamLibrary.startupHold(root,false) == null, "explicit reset failed");
+        System.out.println("Android APK Steam selection, game command, Wine home and C: checks passed");
+    }
+}

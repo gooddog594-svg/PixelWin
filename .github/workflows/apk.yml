@@ -98,7 +98,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          sparse-checkout: tests
+          sparse-checkout: |
+            tests
+            app/src/main/java/com/winlator/cmod/core
       - uses: actions/download-artifact@v4
         with:
           name: PixelWin-arm64
@@ -131,3 +133,15 @@ jobs:
           adb install -r PixelWin-arm64.apk
           adb shell am start -W -n com.winlator.cmod/.LiteActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER
           python3 tests/launcher.py
+          # Compile against source signatures, then load only the APK implementations on ART.
+          core=app/src/main/java/com/winlator/cmod/core
+          mkdir -p smoke
+          javac --release 17 -d smoke tests/AndroidSmoke.java "$core/SteamLibrary.java" "$core/WineDrive.java"
+          d8 --min-api 34 --output smoke.zip smoke/AndroidSmoke.class
+          adb push smoke.zip /data/local/tmp/pixelwin-smoke.zip
+          adb shell chmod 444 /data/local/tmp/pixelwin-smoke.zip
+          apk=$(adb shell pm path com.winlator.cmod | head -1 | tr -d '\r' | cut -d: -f2)
+          test -n "$apk"
+          adb shell mkdir /data/local/tmp/pixelwin-fixtures
+          adb shell "CLASSPATH=/data/local/tmp/pixelwin-smoke.zip:$apk app_process /system/bin AndroidSmoke /data/local/tmp/pixelwin-fixtures" | tee smoke.log
+          grep -F 'Android APK Steam selection' smoke.log
