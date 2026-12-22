@@ -382,6 +382,10 @@ public final class LiteActivity extends AppCompatActivity {
                             (d,w)->launch(installed?"steam":"desktop",true)).show();
                     });
                 });
+                if(installed){
+                    action("Steam safe-mode launch",false,()->launch("steam",true,true));
+                    row("Safe mode disables Steam's browser sandbox and GPU process, common Wine failure points, and keeps diagnostics on. Use it to test startup, not as the everyday way to browse the store.",14,GRAY);
+                }
                 File localLog=WineLog.file(getFilesDir(),lite.id);
                 boolean legacyLog=!localLog.isFile();
                 File wineLog=legacyLog?WineLog.file(getFilesDir(),0):localLog;
@@ -742,8 +746,9 @@ public final class LiteActivity extends AppCompatActivity {
     }
     void manager(int id){startActivity(new Intent(this,MainActivity.class).putExtra("selected_menu_item_id",id));}
     File drive(String path){return new File(lite.getRootDir(),".wine/drive_c/"+path);}
-    void launch(String target){ launch(target,false); }
-    void launch(String target,boolean diagnostics){
+    void launch(String target){ launch(target,false,false); }
+    void launch(String target,boolean diagnostics){ launch(target,diagnostics,false); }
+    void launch(String target,boolean diagnostics,boolean safeMode){
         if("setup".equals(target) && (!drive("SteamSetup.exe").canRead() || drive("SteamSetup.exe").length()!=STEAM_BYTES)){
             error("Missing or incomplete C:\\SteamSetup.exe. Run Steam setup again.");
             return;
@@ -758,28 +763,28 @@ public final class LiteActivity extends AppCompatActivity {
             if(!issue.isEmpty()){
                 new AlertDialog.Builder(this).setTitle("Use another Steam installation?")
                     .setMessage(issue+"\n\nAvailable installation\n"+SteamLibrary.location(drive(""))+"\n\nYour saved location will stay unchanged.")
-                    .setPositiveButton("Use once",(d,w)->launchChecked(target,diagnostics))
+                    .setPositiveButton("Use once",(d,w)->launchChecked(target,diagnostics,safeMode))
                     .setNeutralButton("Search C:",(d,w)->searchSteamDrive())
                     .setNegativeButton("Cancel",null).show();
                 return;
             }
         }
-        launchChecked(target,diagnostics);
+        launchChecked(target,diagnostics,safeMode);
     }
-    private void launchChecked(String target,boolean diagnostics){
+    private void launchChecked(String target,boolean diagnostics,boolean safeMode){
         if(!diagnostics && ("steam".equals(target)||target.startsWith("game:"))
                 && !com.winlator.cmod.core.SteamLibrary.hasUI(drive(""))){
             new AlertDialog.Builder(this).setTitle("Steam setup may be incomplete")
                 .setMessage(com.winlator.cmod.core.SteamLibrary.fileReport(drive(""))+"\n\nsteamui.dll failed the file check. Try starting Steam to finish updating, or rerun setup in the existing folder. Back up local saves first.")
-                .setPositiveButton("Try anyway",(d,w)->startSession(target,false))
+                .setPositiveButton("Try anyway",(d,w)->startSession(target,false,safeMode))
                 .setNeutralButton("Run setup",(d,w)->installSteam())
                 .setNegativeButton("Cancel",null).show();
             return;
         }
-        startSession(target,diagnostics);
+        startSession(target,diagnostics,safeMode);
     }
-    private void startSession(String target,boolean diagnostics){
-        startActivity(new Intent(this,XServerDisplayActivity.class).putExtra("container_id",lite.id).putExtra("pixelwin",target).putExtra("steam_diagnostics",diagnostics));
+    private void startSession(String target,boolean diagnostics,boolean safeMode){
+        startActivity(new Intent(this,XServerDisplayActivity.class).putExtra("container_id",lite.id).putExtra("pixelwin",target).putExtra("steam_diagnostics",diagnostics).putExtra("steam_safe_mode",safeMode));
     }
     private static String profileLabel(int i){
         int fps=OutputScale.cap(i);

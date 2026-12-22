@@ -1,4 +1,4 @@
-# PixelWin 0.1.44-dev · experimental ARM64 build
+# PixelWin 0.1.47-dev · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. The launcher is tested on an Android 17 emulator without ARM guest libraries. A physical Pixel 8a, Wine, Steam sign-in and game launches still need device testing. Do not rely on the preview for important files or Steam credentials.
 
@@ -111,3 +111,9 @@ The Actions workflow includes a prerelease job for pushed v-prefixed tags. Revie
 Steam sessions now request normal Wine services and start with Steam's installation directory as the working directory. This addresses two possible causes of the reported `Failed to load steamui.dll` error, but it is not a confirmed device fix. Use **Steam troubleshooting** to check for the DLL and start a diagnostic session. You can review the bounded private Wine log on returning to the launcher. Review logs for private data before sharing. If the DLL is missing, use **Run Steam setup again** with the existing installation directory. Do not uninstall or delete the environment.
 
 Phone optimisation also offers session-local brightness and keep-awake controls, plus an optional 30 FPS DXVK ceiling when Android Battery Saver is active at launch. This never raises a lower game limit or changes the display refresh rate. Android continues to manage thermal and battery protections. No physical battery savings have been measured.
+
+### Steam safe-mode launch (0.1.47)
+
+The launcher now also offers **Steam safe-mode launch** next to Steam troubleshooting. It starts Steam with `-cef-disable-sandbox -cef-disable-gpu`, because Steam's Chromium UI sandbox and GPU process are common Wine failure points, and it keeps the diagnostic Wine log enabled. Disabling the sandbox weakens browser isolation, so use safe mode to test whether Steam starts, not as the everyday way to browse the store. Normal and game launches are unchanged.
+
+Safe mode is not a confirmed device fix; Steam startup on the Pixel 8a still needs physical testing.

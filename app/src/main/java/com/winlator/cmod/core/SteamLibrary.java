@@ -457,16 +457,28 @@ public final class SteamLibrary {
     }
 
     public static String command(File drive, String target) {
-        return launch(drive, target).command;
+        return launch(drive, target, false).command;
+    }
+
+    public static String command(File drive, String target, boolean safeMode) {
+        return launch(drive, target, safeMode).command;
+    }
+
+    public static SteamLaunch launch(File drive, String target) {
+        return launch(drive, target, false);
     }
 
     // Resolve once so a changed preference cannot pair one client with another folder.
-    public static SteamLaunch launch(File drive, String target) {
+    // Safe mode is a troubleshooting fallback, not the default: Steam's UI is
+    // Chromium (CEF), whose sandbox and GPU process are common Wine failure
+    // points, but disabling the sandbox weakens browser isolation.
+    public static SteamLaunch launch(File drive, String target, boolean safeMode) {
         File exe = client(drive);
         if (exe == null) throw new IllegalStateException(missingClient(drive));
         String relative = drive.toPath().relativize(exe.toPath()).toString().replace('/', '\\');
         // ProcessHelper consumes backslash-space and preserves literal quotes.
         String command = ("C:\\" + relative).replace(" ", "\\ ");
+        if (safeMode) command += " -cef-disable-sandbox -cef-disable-gpu";
         if ("steam".equals(target)) return new SteamLaunch(command, exe.getParentFile());
         if (target != null && target.startsWith("game:") && valid(target.substring(5)))
             return new SteamLaunch(command + " -applaunch " + target.substring(5), exe.getParentFile());

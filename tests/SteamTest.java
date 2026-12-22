@@ -194,7 +194,17 @@ public class SteamTest {
         if(SteamLibrary.hasGame(drive.toFile(),"20"))throw new AssertionError("removed game");
         if(!SteamLibrary.command(drive.toFile(),"game:20").equals("C:\\Program\\ Files\\Steam\\Steam.exe -applaunch 20"))
             throw new AssertionError("Steam command");
+        if(!SteamLibrary.command(drive.toFile(),"steam").equals("C:\\Program\\ Files\\Steam\\Steam.exe"))
+            throw new AssertionError("plain Steam command must not gain safe-mode flags");
+        if(!SteamLibrary.command(drive.toFile(),"steam",true).equals(
+                "C:\\Program\\ Files\\Steam\\Steam.exe -cef-disable-sandbox -cef-disable-gpu"))
+            throw new AssertionError("safe-mode Steam command");
+        if(!SteamLibrary.command(drive.toFile(),"game:20",true).equals(
+                "C:\\Program\\ Files\\Steam\\Steam.exe -cef-disable-sandbox -cef-disable-gpu -applaunch 20"))
+            throw new AssertionError("safe-mode game command");
         try {SteamLibrary.command(drive.toFile(),"game:20 -bad");throw new AssertionError();}
+        catch(IllegalArgumentException expected){}
+        try {SteamLibrary.command(drive.toFile(),"game:20 -bad",true);throw new AssertionError();}
         catch(IllegalArgumentException expected){}
         if(!SteamLibrary.clientStatus(drive.toFile()).contains("missing or empty"))throw new AssertionError("missing UI");
         if(SteamLibrary.hasUI(drive.toFile()))throw new AssertionError("missing UI");
