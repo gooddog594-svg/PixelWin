@@ -23,7 +23,7 @@ public final class Transfer {
         File partial=new File(target.getPath()+".partial");
         if(partial.length()>size && !partial.delete())throw new IOException("Cannot reset download");
         long offset=partial.length();
-        if(offset<size){
+        while(offset<size){
             HttpURLConnection conn=(HttpURLConnection)url.openConnection();
             try {
                 conn.setConnectTimeout(25000);
@@ -33,9 +33,19 @@ public final class Transfer {
                 int code=conn.getResponseCode();
                 if(!"https".equals(conn.getURL().getProtocol()))throw new IOException("HTTPS required");
                 String expected="bytes "+offset+"-"+(size-1)+"/"+size;
+                // A stale range can otherwise trap every retry at the same offset.
+                // Keep the partial until a fresh response is accepted. Only retry once.
+                if(code==416 && offset>0){
+                    offset=0;
+                    continue;
+                }
                 if(code==200)offset=0;
                 else if(code!=206 || !expected.equals(conn.getHeaderField("Content-Range")))
                     throw new IOException("Unexpected download response (HTTP "+code+"). Retry setup.");
+                long announced=conn.getContentLengthLong();
+                if(announced>=0 && announced!=size-offset)
+                    throw new IOException("Unexpected download size. Expected "+(size-offset)
+                        +" bytes, received a response for "+announced+". Saved files are unchanged.");
                 long next=offset;
                 progress.accept(offset);
                 try(InputStream in=conn.getInputStream();
@@ -49,7 +59,7 @@ public final class Transfer {
                     }
                     out.getFD().sync();
                 }
-                if(offset<size)throw new EOFException("Download interrupted. Retry to resume.");
+                if(offset<size)throw new EOFException("Download interrupted at "+(offset*100/size)+"%. Retry to resume.");
             } finally {conn.disconnect();}
         }
         progress.accept(size);

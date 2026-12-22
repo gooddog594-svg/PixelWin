@@ -21,6 +21,27 @@ public class TransferTest {
             }
         });
     }
+    static URL refusedRange(int secondCode,String body,long length)throws Exception{
+        return new URL(null,"https://test.invalid/retry",new URLStreamHandler(){
+            int attempts;
+            protected URLConnection openConnection(URL url){
+                int attempt=++attempts;
+                if(attempt>2)throw new AssertionError("unbounded retry");
+                return new HttpURLConnection(url){
+                    public void connect(){}
+                    public void disconnect(){}
+                    public boolean usingProxy(){return false;}
+                    public int getResponseCode(){
+                        if(!Objects.equals(getRequestProperty("Range"),attempt==1?"bytes=1-":null))
+                            throw new AssertionError("range on fresh request");
+                        return attempt==1?416:secondCode;
+                    }
+                    public long getContentLengthLong(){return length;}
+                    public InputStream getInputStream(){return new ByteArrayInputStream(body.getBytes());}
+                };
+            }
+        });
+    }
     static void resumeTests(File dst)throws Exception{
         String sha="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
         Path part=Path.of(dst+".partial");
@@ -37,6 +58,17 @@ public class TransferTest {
         try{Transfer.resume(server(200,null,"bad",null),dst,3,sha,n->{});throw new AssertionError();}
         catch(IOException expected){}
         if(Files.exists(part)||!Files.readString(dst.toPath()).equals("abc"))throw new AssertionError();
+        Files.writeString(dst.toPath(),"old");
+        Files.writeString(part,"a");
+        for(URL source:new URL[]{refusedRange(416,"",0),refusedRange(503,"",0),refusedRange(200,"abcd",4)}){
+            try{Transfer.resume(source,dst,3,sha,n->{});throw new AssertionError("bad restart");}
+            catch(IOException expected){}
+            if(!Files.readString(part).equals("a")||!Files.readString(dst.toPath()).equals("old"))
+                throw new AssertionError("lost previous download");
+        }
+        Transfer.resume(refusedRange(200,"abc",3),dst,3,sha,n->{});
+        if(Files.exists(part)||!Files.readString(dst.toPath()).equals("abc"))throw new AssertionError();
+        System.out.println("HTTP 416 recovery, bounded retry, response size and partial preservation passed");
         System.out.println("Interrupted, malformed range, resume, full restart and invalid digest passed");
     }
     static void save(byte[] bytes, File dst, long max, String sha)throws Exception {
