@@ -754,8 +754,8 @@ public final class LiteActivity extends AppCompatActivity {
     File drive(String path){return new File(lite.getRootDir(),".wine/drive_c/"+path);}
     void launch(String target){ launch(target,false,false); }
     void launch(String target,boolean diagnostics){ launch(target,diagnostics,false); }
-    void launch(String target,boolean diagnostics,boolean safeMode){
-        safeMode=com.winlator.cmod.core.SteamLibrary.safeMode(target,safeMode,
+    void launch(String target,boolean diagnostics,boolean requestedSafeMode){
+        final boolean safeMode=SteamLibrary.safeMode(target,requestedSafeMode,
             getSharedPreferences("output",0).getBoolean("steamSafeMode",false));
         if("setup".equals(target) && (!drive("SteamSetup.exe").canRead() || drive("SteamSetup.exe").length()!=STEAM_BYTES)){
             error("Missing or incomplete C:\\SteamSetup.exe. Run Steam setup again.");
