@@ -34,13 +34,23 @@ public final class RuntimeRepair {
     }
 
     public static int restore(File image, Extractor extractor) throws IOException {
+        return restore(image, extractor, false);
+    }
+
+    public static int restoreVerified(File image, Extractor extractor) throws IOException {
+        return restore(image, extractor, true);
+    }
+
+    private static int restore(File image, Extractor extractor, boolean verify) throws IOException {
         if (!canRepair(image)) throw new IOException("Runtime directories are missing. Run full setup.");
         Map<String, File> repair = new LinkedHashMap<>();
         Map<String, Map<String, File>> archives = new LinkedHashMap<>();
         Path stage = Files.createTempDirectory(image.getParentFile().toPath(), "pw-repair-");
         try {
             for (String relative : StartupCheck.requiredFiles()) {
-                if (StartupCheck.problem(new File(image, relative), relative) == null) continue;
+                File original = new File(image, relative);
+                if ((verify ? StartupCheck.integrityProblem(original, relative)
+                        : StartupCheck.problem(original, relative)) == null) continue;
                 boolean wine = relative.startsWith(StartupCheck.PROTON);
                 String asset = wine ? "proton-9.0-arm64ec.txz" : "imagefs.txz";
                 String entry = wine ? relative.substring(StartupCheck.PROTON.length()) : relative;
@@ -55,7 +65,8 @@ public final class RuntimeRepair {
             }
             // Do not touch the live image until every replacement has arrived intact.
             for (Map.Entry<String, File> item : repair.entrySet()) {
-                String issue = StartupCheck.problem(item.getValue(), item.getKey());
+                String issue = verify ? StartupCheck.integrityProblem(item.getValue(), item.getKey())
+                        : StartupCheck.problem(item.getValue(), item.getKey());
                 if (issue != null || Files.isSymbolicLink(item.getValue().toPath()))
                     throw new IOException("Cannot restore /" + item.getKey() + " — "
                             + (issue != null ? issue : "unexpected link"));
@@ -66,7 +77,7 @@ public final class RuntimeRepair {
                 Files.move(item.getValue().toPath(), target, StandardCopyOption.ATOMIC_MOVE,
                         StandardCopyOption.REPLACE_EXISTING);
             }
-            String remaining = StartupCheck.runtimeIssues(image);
+            String remaining = verify ? StartupCheck.integrityIssues(image) : StartupCheck.runtimeIssues(image);
             if (!remaining.isEmpty()) throw new IOException("Still needs repair\n" + remaining);
             return repair.size();
         } finally {

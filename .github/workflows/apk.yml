@@ -31,7 +31,8 @@ jobs:
           set -euo pipefail
           curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 2 --max-time 300 --max-filesize 699660031 \
             https://github.com/coffincolors/winlator/releases/download/cmod_v13.1/Winlator-Cmod-v13.1.1.apk -o "$RUNNER_TEMP/runtime.apk"
-          python3 tests/runtime.py "$RUNNER_TEMP/runtime.apk"
+          export PW_RUNTIME_FIXTURES="$RUNNER_TEMP/startup-files"
+          python3 tests/runtime.py "$RUNNER_TEMP/runtime.apk" "$PW_RUNTIME_FIXTURES"
           bash tests/host.sh "$RUNNER_TEMP/runtime.apk"
       - name: Check Valve installer against the pinned build without running it
         if: ${{ !cancelled() }}

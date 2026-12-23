@@ -1,4 +1,4 @@
-# PixelWin 0.1.56-dev · experimental ARM64 build
+# PixelWin 0.1.57-dev · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. The launcher is tested on an Android 17 emulator without ARM guest libraries. A physical Pixel 8a, Wine, Steam sign-in and game launches still need device testing. Do not rely on the preview for important files or Steam credentials.
 
@@ -11,6 +11,8 @@ Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. N
 5. After returning, open **View last Wine debug log** for missing DLL names and file errors. Check **Steam troubleshooting** for update failures. Review private details before sharing any logs.
 
 Wine log summaries also recognise loader errors for Windows programs and DLLs. An access error, a missing entry point and a DLL that failed to initialise have different causes. A named executable can be the program affected by a missing dependency. Check the surrounding log lines before replacing files.
+
+**Check startup files** also compares six installed Wine and Linux files against their original SHA-256 checksums when the current Lite runtime passes the basic file checks. If a same-size file changed, review the list and select **Repair files → Restore** to use the verified local archive. This replaces custom edits to those files. Save custom changes separately first.
 
 ## Recovering a download or Steam location
 

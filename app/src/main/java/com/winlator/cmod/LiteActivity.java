@@ -880,6 +880,7 @@ public final class LiteActivity extends AppCompatActivity {
         File pack=RuntimeStore.file(this);
         ImageFs image=ImageFs.find(this);
         String[] report=new String[1];
+        String[] changed={""};
         task(()->{
             Container current=selected>0?new ContainerManager(this).getContainerById(selected):null;
             boolean bundled=current!=null && "fexcore".equalsIgnoreCase(current.getEmulator())
@@ -890,6 +891,11 @@ public final class LiteActivity extends AppCompatActivity {
                 && java.util.Arrays.asList(current.getDXWrapperConfig().split(",")).contains("version="+DefaultVersion.DXVK);
             String check=StartupCheck.inspect(image.getRootDir(),current==null?null:current.getRootDir(),
                 bundled,current!=null && current.getExtra("appVersion").isEmpty());
+            if(image.isValid() && image.getVersion()==ImageFsInstaller.LATEST_VERSION && intact(image)){
+                changed[0]=StartupCheck.integrityIssues(image.getRootDir());
+                check+="\n\n"+(changed[0].isEmpty()?"Six startup files verified by SHA-256":
+                    "Changed startup files\n"+changed[0]);
+            }
             if(selected>0 && current==null)check+="\nEnvironment #"+selected+" could not be opened. Try Repair PixelWin Lite.";
             report[0]="PixelWin "+getString(R.string.pixelwin_version)+" · Android "+Build.VERSION.RELEASE
                 +"\nFree storage · "+pack.getParentFile().getUsableSpace()/1000000+" MB\n\n"
@@ -913,6 +919,7 @@ public final class LiteActivity extends AppCompatActivity {
                     }
                 });
             if(lite==null)dialog.setPositiveButton("Lite setup",(d,w)->setupOptions());
+            else if(!changed[0].isEmpty())dialog.setPositiveButton("Repair files",(d,w)->confirmStartupRepair(changed[0]));
             dialog.show();
         });
         status.setText("Checking Windows files and verifying the saved runtime…");
@@ -974,12 +981,7 @@ public final class LiteActivity extends AppCompatActivity {
                 }
             }
             if(repair){
-                RuntimeStore.closeArchive();
-                RuntimeRepair.restore(image.getRootDir(),(asset,stage,targets)->{
-                    runOnUiThread(()->{if(!isDestroyed())status.setText("Repairing startup files from "+asset+"…");});
-                    return TarCompressorUtils.extract(TarCompressorUtils.Type.XZ,this,asset,stage,
-                        (file,size)->targets.get(stage.toPath().relativize(file.toPath().normalize()).toString()));
-                });
+                repairStartupFiles(image,false);
             }
         },()->{
             busy=true;status.setText("Installing Proton and Linux…");

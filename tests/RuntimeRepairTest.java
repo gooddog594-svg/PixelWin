@@ -16,9 +16,54 @@ public class RuntimeRepairTest {
         if (relative.contains("/bin/")) check(file.setExecutable(true, true));
     }
 
+    private static void realRuntime(Path source, Path image) throws Exception {
+        for (String relative : StartupCheck.requiredFiles()) {
+            Path installed=image.resolve(relative);
+            Files.createDirectories(installed.getParent());
+            Files.copy(source.resolve(relative),installed);
+            if(relative.contains("/bin/"))check(installed.toFile().setExecutable(true,true));
+        }
+        File root=image.toFile();
+        check(StartupCheck.integrityIssues(root).isEmpty());
+        check(RuntimeRepair.restoreVerified(root,(a,s,t)->{throw new AssertionError();})==0);
+        for (String path : StartupCheck.requiredFiles()) {
+            Path damaged=image.resolve(path);
+            try (RandomAccessFile bytes=new RandomAccessFile(damaged.toFile(),"rw")) {
+                int first=bytes.read();
+                bytes.seek(0);
+                bytes.write(first^1);
+            }
+            check(StartupCheck.runtimeIssues(root).isEmpty());
+            check(StartupCheck.integrityIssues(root).equals("/"+path+" — SHA-256 mismatch"));
+            try {
+                RuntimeRepair.restoreVerified(root,(asset,stage,entries)->{
+                    File copy=entries.values().iterator().next();
+                    Files.copy(damaged,copy.toPath());
+                    return true;
+                });
+                throw new AssertionError("same-size corruption accepted");
+            } catch(IOException expected) { check(expected.getMessage().contains("SHA-256 mismatch")); }
+            check(RuntimeRepair.restoreVerified(root,(asset,stage,entries)->{
+                check(entries.size()==1);
+                String base=asset.equals("imagefs.txz")?"":"opt/proton-9.0-arm64ec/";
+                for(var entry:entries.entrySet()){
+                    check(path.equals(base+entry.getKey()));
+                    File output=entry.getValue();
+                    Files.copy(source.resolve(path),output.toPath());
+                    if(path.contains("/bin/"))check(output.setExecutable(true,true));
+                }
+                return true;
+            })==1);
+            check(StartupCheck.integrityIssues(root).isEmpty());
+        }
+        System.out.println("All six real runtime files passed same-size corruption, bad staging and selective repair checks");
+    }
+
     public static void main(String[] args) throws Exception {
         Path root = Files.createTempDirectory("pixelwin repair ");
         try {
+            String fixtures=System.getenv("PW_RUNTIME_FIXTURES");
+            if(fixtures!=null)realRuntime(Path.of(fixtures),root.resolve("stock"));
             Path image = Files.createDirectory(root.resolve("image"));
             File dir = image.toFile();
             check(!RuntimeRepair.canRepair(dir));

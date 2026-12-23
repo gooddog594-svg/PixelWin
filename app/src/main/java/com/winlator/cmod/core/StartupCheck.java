@@ -37,6 +37,43 @@ public final class StartupCheck {
         return null;
     }
 
+    // Hashing is reserved for explicit checks and repairs on a background worker.
+    static String integrityProblem(File file, String relative) {
+        String issue = problem(file, relative);
+        if (issue != null) return issue;
+        if (Files.isSymbolicLink(file.toPath())) return "linked file";
+        String expected;
+        switch (relative) {
+            case "usr/lib/libandroid-sysvshm.so":
+                expected = "ad5d81bf4e0c053f1eef36008318d2a82e26a17133fece1e2bdf3b1e827d2765"; break;
+            case "usr/lib/libevshim.so":
+                expected = "b1ee8d485adafb1766d9b3d3a394fdb5f0cfb96d4410d847dedd96c96b2e763e"; break;
+            case "opt/proton-9.0-arm64ec/bin/wine":
+                expected = "6a033729202b424267d286649a029ad897d48164301645bdcb120eec9f8fdafd"; break;
+            case "opt/proton-9.0-arm64ec/bin/wineserver":
+                expected = "3479531b766d9914a4b17abe04f5e68bfa743376637b437ea38fa322e52a463c"; break;
+            case "opt/proton-9.0-arm64ec/lib/wine/i386-windows/ntdll.dll":
+                expected = "c207c41654834d08e39c0c6c231830dfb8cec27397e43298d93fdd57b15a39af"; break;
+            case "opt/proton-9.0-arm64ec/lib/wine/aarch64-windows/ntdll.dll":
+                expected = "baff65b1cdb17815a75de7c8cd78c291b605e5bbf41ed5c08c5f599a552f96b0"; break;
+            default: throw new IllegalArgumentException(relative);
+        }
+        try {
+            return Transfer.matches(file, expectedSize(relative), expected) ? null : "SHA-256 mismatch";
+        } catch (Exception unavailable) {
+            return "could not verify";
+        }
+    }
+
+    public static String integrityIssues(File image) {
+        List<String> problems = new ArrayList<>();
+        for (String path : REQUIRED) {
+            String issue = integrityProblem(new File(image, path), path);
+            if (issue != null) problems.add("/" + path + " — " + issue);
+        }
+        return String.join("\n", problems);
+    }
+
     public static String runtimeIssues(File image) {
         List<String> problems = new ArrayList<>();
         for (String path : REQUIRED) {
