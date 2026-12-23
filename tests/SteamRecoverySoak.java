@@ -45,7 +45,10 @@ public class SteamRecoverySoak {
                 Files.move(share,offline);
                 check(SteamLibrary.catalog(c.toFile(),mappings,report).isEmpty()
                     && report.warning().contains("D:") && !SteamLibrary.hasGame(c.toFile(),id,mappings),cycle,"disconnected");
-                if(pause>0) Thread.sleep(pause);
+                if(pause>0) {
+                    Thread.sleep(pause);
+                    check(!SteamLibrary.hasGame(c.toFile(),id,mappings),cycle,"stale shortcut while offline");
+                }
                 Files.move(offline,share);
                 Files.writeString(manifest,body.substring(0,random.nextInt(12)));
                 check(!SteamLibrary.hasGame(c.toFile(),id,mappings),cycle,"truncated manifest");
@@ -53,6 +56,7 @@ public class SteamRecoverySoak {
                 Files.write(exe,new byte[0]);
                 check(SteamLibrary.startupHold(c.toFile(),false)!=null,cycle,"empty client");
                 Files.write(exe,SteamTest.fixture(true));
+                SteamLibrary.launch(c.toFile(),"game:"+id,false,exe.toAbsolutePath().toString());
                 check(SteamLibrary.startupHold(c.toFile(),false)==null,cycle,"client recovery");
                 check(SteamLibrary.catalog(c.toFile(),mappings,report).containsKey(id)
                     && report.details().isEmpty(),cycle,"reconnected");

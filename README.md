@@ -22,6 +22,8 @@ When a selected Steam installation disappears or its selection file becomes unre
 
 ## Developer checks
 
+The optional **Steam recovery endurance** workflow runs three serial batches in English, Turkish and Japanese JVM locales. Each batch tests 760 disconnects with a two-second offline interval. Allow around 80 minutes for a full run. No Steam account, game files or network drives are used.
+
 The host suite runs 30 Steam recovery cycles. For an extended check on Linux, run `PW_CYCLES=2880 PW_PAUSE_MS=3000 bash tests/host.sh`. It uses synthetic files, cycles between three Wine homes, disconnects and restores a mapped drive, and checks saved data. The pause is in milliseconds per drive disconnect.
 
 Run `bash tests/host.sh` with JDK 17 on Linux. Pass the pinned runtime APK as an optional argument for the full and compact archive tests. Enable the runtime check in the manual APK workflow to inspect the upstream archives and Valve installer without executing them. The separate launcher job exercises setup and diagnostics on Android 17.

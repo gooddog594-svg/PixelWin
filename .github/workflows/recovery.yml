@@ -1,0 +1,37 @@
+name: Steam recovery endurance
+on:
+  workflow_dispatch:
+  push:
+    branches: [pixelwin/8a-launcher]
+permissions:
+  contents: read
+concurrency:
+  group: pixelwin-recovery-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  recovery:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[check recovery]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 34
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        locale: [en, tr, ja]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tests
+            app/src/main/java/com/winlator/cmod/core
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Exercise Steam recovery under file handle and heap limits
+        env:
+          JAVA_TOOL_OPTIONS: -Duser.language=${{ matrix.locale }} -Dfile.encoding=UTF-8
+          PW_CYCLES: 760
+          PW_PAUSE_MS: 2000
+        run: bash tests/host.sh
