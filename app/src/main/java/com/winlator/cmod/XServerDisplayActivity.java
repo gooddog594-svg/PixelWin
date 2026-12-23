@@ -2870,7 +2870,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             {
                 com.winlator.cmod.core.SteamLibrary.SteamLaunch steam =
                     com.winlator.cmod.core.SteamLibrary.launch(new File(container.getRootDir(), ".wine/drive_c"), launch,
-                        getIntent().getBooleanExtra("steam_safe_mode", false));
+                        getIntent().getBooleanExtra("steam_safe_mode", false),
+                        getIntent().getStringExtra("expected_steam_client"));
                 bionicLauncher.setSteamDirectory(steam.directory);
                 args = steam.command;
             }

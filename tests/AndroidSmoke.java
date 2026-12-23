@@ -72,7 +72,14 @@ public class AndroidSmoke {
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         check(SteamLibrary.hasGame(root,"10") && SteamLibrary.installed(root).containsKey("10"),
                 "Android catalog and shortcut disagreement");
+        SteamLibrary.launch(root,"steam",false,exe.toFile().getAbsolutePath());
         Files.delete(exe);
+        try {
+            SteamLibrary.launch(root,"steam",false,exe.toFile().getAbsolutePath());
+            throw new AssertionError("changed client launched");
+        } catch (IllegalStateException expected) {
+            check(expected.getMessage().contains("location changed"),"client change warning");
+        }
         check(SteamLibrary.startupHold(root,false) != null, "silent fallback");
         check(SteamLibrary.fileReport(root).contains("Fallback client"), "missing recovery option");
         Files.write(exe, fixture(false));

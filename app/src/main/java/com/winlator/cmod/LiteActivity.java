@@ -761,7 +761,9 @@ public final class LiteActivity extends AppCompatActivity {
             error("Missing or incomplete C:\\SteamSetup.exe. Run Steam setup again.");
             return;
         }
-        if(("steam".equals(target)||target.startsWith("game:")) && !steamInstalled()){
+        boolean needsClient="steam".equals(target)||target.startsWith("game:");
+        File selectedClient=needsClient?SteamLibrary.client(drive("")):null;
+        if(needsClient && selectedClient==null){
             error(com.winlator.cmod.core.SteamLibrary.missingClient(drive("")));
             return;
         }
@@ -770,29 +772,34 @@ public final class LiteActivity extends AppCompatActivity {
             String issue=SteamLibrary.savedIssue(drive(""));
             if(!issue.isEmpty()){
                 new AlertDialog.Builder(this).setTitle("Use another Steam installation?")
-                    .setMessage(issue+"\n\nAvailable installation\n"+SteamLibrary.location(drive(""))+"\n\nYour saved location will stay unchanged.")
-                    .setPositiveButton("Use once",(d,w)->launchChecked(target,diagnostics,safeMode))
+                    .setMessage(issue+"\n\nAvailable installation\n"+SteamLibrary.location(drive(""),selectedClient)+"\n\nYour saved location will stay unchanged.")
+                    .setPositiveButton("Use once",(d,w)->launchChecked(target,diagnostics,safeMode,selectedClient))
                     .setNeutralButton("Search C:",(d,w)->searchSteamDrive())
                     .setNegativeButton("Cancel",null).show();
                 return;
             }
         }
-        launchChecked(target,diagnostics,safeMode);
+        launchChecked(target,diagnostics,safeMode,selectedClient);
     }
-    private void launchChecked(String target,boolean diagnostics,boolean safeMode){
+    private void launchChecked(String target,boolean diagnostics,boolean safeMode,File selectedClient){
+        if(selectedClient!=null && !selectedClient.equals(SteamLibrary.client(drive("")))){
+            error("Steam location changed. Check Choose Steam location and try again.");
+            return;
+        }
         if(!diagnostics && ("steam".equals(target)||target.startsWith("game:"))
                 && !com.winlator.cmod.core.SteamLibrary.hasUI(drive(""))){
             new AlertDialog.Builder(this).setTitle("Steam setup may be incomplete")
                 .setMessage(com.winlator.cmod.core.SteamLibrary.fileReport(drive(""))+"\n\nsteamui.dll failed the file check. Try starting Steam to finish updating, or rerun setup in the existing folder. Back up local saves first.")
-                .setPositiveButton("Try anyway",(d,w)->startSession(target,false,safeMode))
+                .setPositiveButton("Try anyway",(d,w)->startSession(target,false,safeMode,selectedClient))
                 .setNeutralButton("Run setup",(d,w)->installSteam())
                 .setNegativeButton("Cancel",null).show();
             return;
         }
-        startSession(target,diagnostics,safeMode);
+        startSession(target,diagnostics,safeMode,selectedClient);
     }
-    private void startSession(String target,boolean diagnostics,boolean safeMode){
-        startActivity(new Intent(this,XServerDisplayActivity.class).putExtra("container_id",lite.id).putExtra("pixelwin",target).putExtra("steam_diagnostics",diagnostics).putExtra("steam_safe_mode",safeMode));
+    private void startSession(String target,boolean diagnostics,boolean safeMode,File selectedClient){
+        startActivity(new Intent(this,XServerDisplayActivity.class).putExtra("container_id",lite.id).putExtra("pixelwin",target).putExtra("steam_diagnostics",diagnostics).putExtra("steam_safe_mode",safeMode)
+            .putExtra("expected_steam_client",selectedClient==null?null:selectedClient.getAbsolutePath()));
     }
     private static String profileLabel(int i){
         int fps=OutputScale.cap(i);

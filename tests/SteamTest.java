@@ -322,6 +322,17 @@ public class SteamTest {
         Files.writeString(custom,"cut");
         if(!SteamLibrary.savedIssue(drive.toFile()).contains("incomplete executable header"))throw new AssertionError("broken override");
         Files.delete(custom);
+        for(String target:new String[]{"steam","game:10"}){
+            try {
+                SteamLibrary.launch(drive.toFile(),target,false,custom.toAbsolutePath().toString());
+                throw new AssertionError("switched clients after selection");
+            } catch(IllegalStateException changed) {
+                if(!changed.getMessage().contains("location changed") || changed.getMessage().contains(test.toString()))
+                    throw new AssertionError(changed);
+            }
+            SteamLibrary.launch(drive.toFile(),target,false,stub.toAbsolutePath().toString());
+        }
+        System.out.println("Steam and game launches reject changed client selections");
         String fallback=SteamLibrary.fileReport(drive.toFile());
         if(!fallback.contains("Fallback client") || !fallback.contains("path missing") || !fallback.contains("My Games"))
             throw new AssertionError(fallback);

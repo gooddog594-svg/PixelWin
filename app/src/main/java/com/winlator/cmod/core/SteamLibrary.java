@@ -90,7 +90,10 @@ public final class SteamLibrary {
     }
 
     public static String location(File drive) {
-        File exe = client(drive);
+        return location(drive, client(drive));
+    }
+
+    public static String location(File drive, File exe) {
         if (exe == null) return "Steam.exe not found in checked folders";
         String path = drive.toPath().relativize(exe.toPath()).toString().replace('/', '\\');
         return "C:\\" + path + (usableUI(exe.getParentFile())
@@ -520,8 +523,15 @@ public final class SteamLibrary {
     // Chromium (CEF), whose sandbox and GPU process are common Wine failure
     // points, but disabling the sandbox weakens browser isolation.
     public static SteamLaunch launch(File drive, String target, boolean safeMode) {
+        return launch(drive, target, safeMode, null);
+    }
+
+    // The intent carries a comparison value only. Never execute a path from an intent.
+    public static SteamLaunch launch(File drive, String target, boolean safeMode, String expectedClient) {
         File exe = client(drive);
         if (exe == null) throw new IllegalStateException(missingClient(drive));
+        if (expectedClient != null && !exe.getAbsolutePath().equals(expectedClient))
+            throw new IllegalStateException("Steam location changed during startup. Return to the launcher and check Choose Steam location.");
         String relative = drive.toPath().relativize(exe.toPath()).toString().replace('/', '\\');
         // ProcessHelper consumes backslash-space and preserves literal quotes.
         String command = ("C:\\" + relative).replace(" ", "\\ ");
