@@ -71,6 +71,8 @@ public class SteamTest {
            || !SteamLibrary.safeMode("steam",true,false))
             throw new AssertionError("safe-mode preference scope");
         if(!SteamLibrary.clientStatus(drive.toFile()).contains("missing or empty"))throw new AssertionError("missing UI");
+        if(!SteamLibrary.clientStatus(drive.toFile()).contains("Steam folder: C:\\Program Files\\Steam"))
+            throw new AssertionError("steam folder report: "+SteamLibrary.clientStatus(drive.toFile()));
         Files.writeString(steam.resolve("SteamUI.dll"),"test");
         if(!SteamLibrary.clientStatus(drive.toFile()).contains("present"))throw new AssertionError("present UI");
         String incomplete=SteamLibrary.clientStatus(drive.toFile());
@@ -86,15 +88,30 @@ public class SteamTest {
         if(!SteamLibrary.clientStatus(drive.toFile()).contains("steamclient.dll: empty"))
             throw new AssertionError("empty client dll report");
         Files.writeString(steam.resolve("steamclient.dll"),"test");
+        if(!SteamLibrary.clientStatus(drive.toFile()).contains("Steam package folder: empty or missing"))
+            throw new AssertionError("package folder report");
+        Path pkg=Files.createDirectories(steam.resolve("package"));
+        Files.writeString(pkg.resolve("steam_client_win64.manifest"),"test");
+        if(!SteamLibrary.clientStatus(drive.toFile()).contains("Steam package folder: 1 file"))
+            throw new AssertionError("package folder count");
         if(!SteamLibrary.steamSession("steam") || !SteamLibrary.steamSession("setup") || !SteamLibrary.steamSession("game:20")
             || SteamLibrary.steamSession("desktop") || SteamLibrary.steamSession("game:20 -bad"))throw new AssertionError("service selection");
-        for(String folder:new String[]{"Steam","Program Files (x86)/Steam"}){
+        for(String folder:new String[]{"SteamLibrary/Steam","Games/Steam","Steam","Program Files (x86)/Steam"}){
             Files.delete(SteamLibrary.client(drive.toFile()).toPath());
             Path exe=Files.createDirectories(drive.resolve(folder)).resolve("steam.exe");
             Files.writeString(exe,"test");
             if(!SteamLibrary.client(drive.toFile()).equals(exe.toFile()))throw new AssertionError(folder);
         }
-        System.out.println("Three client layouts, extra library, traversal, symlink and launch checks passed");
+        System.out.println("Five client layouts, extra library, traversal, symlink and launch checks passed");
+        if(!SteamLibrary.diagnosticHint("").startsWith("No Wine output")
+           || !SteamLibrary.diagnosticHint("Failed to load steamui.dll").startsWith("SteamUI failed")
+           || !SteamLibrary.diagnosticHint("err:module:import_dll Library tier0_s.dll (which is needed by L\"C:/Users/secret/steam.exe\") not found").contains("tier0_s.dll")
+           || SteamLibrary.diagnosticHint("err:module:import_dll Library tier0_s.dll (which is needed by L\"C:/Users/secret/steam.exe\") not found").contains("secret")
+           || !SteamLibrary.diagnosticHint("wine: failed to open steam.exe: c0000135").contains("c0000135")
+           || !SteamLibrary.diagnosticHint("steamwebhelper.exe crashed").contains("browser helper")
+           || !SteamLibrary.diagnosticHint("fixme:thing unrelated").startsWith("No known"))
+            throw new AssertionError("diagnostic hint");
+        System.out.println("Wine log diagnostic hints passed");
     } finally {
         try(var paths=Files.walk(test)){
             for(Path p:paths.sorted(java.util.Comparator.reverseOrder()).toList())Files.delete(p);

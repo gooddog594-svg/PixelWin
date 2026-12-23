@@ -1,4 +1,4 @@
-# PixelWin 0.1.21-dev · experimental ARM64 build
+# PixelWin 0.1.28-dev · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. No Android device was available for testing. Do not rely on the preview for important files or Steam credentials.
 
@@ -80,8 +80,10 @@ Steam sessions now request normal Wine services and start with Steam's installat
 
 Phone optimisation also offers session-local brightness and keep-awake controls, plus an optional 30 FPS DXVK ceiling when Android Battery Saver is active at launch. This never raises a lower game limit or changes the display refresh rate. Android continues to manage thermal and battery protections. No physical battery savings have been measured.
 
-### Steam safe-mode launch and log tail (0.1.18, preference in 0.1.19, client file report in 0.1.20)
+### Steam safe-mode launch and log tail (0.1.18, preference in 0.1.19, client file report in 0.1.20, wider client search in 0.1.22, Wine log hint in 0.1.23, host test script in 0.1.24, Steam folder and free storage in troubleshooting in 0.1.25, package folder state in 0.1.26, full-source compile check in 0.1.27, log tail edge case in 0.1.28)
 
 **Steam troubleshooting** now also offers **Safe-mode launch**. It starts Steam with `-cef-disable-sandbox -cef-disable-gpu`, because Steam's Chromium UI sandbox and GPU process are common Wine failure points, and it keeps the diagnostic Wine log enabled. Disabling the sandbox weakens browser isolation, so use safe mode to test whether Steam starts, not as the everyday way to browse the store. If safe mode is what makes Steam start, **Configure → Steam safe mode** applies it to every Steam and Steam game launch without diagnostic logging; it stays off by default.
 
 Steam troubleshooting also reports whether `steamclient.dll` and `steamwebhelper.exe` are present, empty or missing, without treating optional files as proof Steam works. The bounded private Wine log now keeps the most recent lines instead of stopping at the bound, marking where earlier lines were omitted. A long diagnostic session therefore still ends with the failure it was started to capture. Neither change is a confirmed device fix; Steam startup on the Pixel 8a still needs physical testing.
+
+Run the host tests locally with `bash tests/host.sh` (JDK 17), and compile every app Java source without Gradle with `bash tests/compile_check.sh` (needs an Android platform jar; set `ANDROID_JAR` if it is not in the default place). It runs every host test, including the diagnostic log tail, and checks that the version in `build.gradle`, the launcher header and this README agree.

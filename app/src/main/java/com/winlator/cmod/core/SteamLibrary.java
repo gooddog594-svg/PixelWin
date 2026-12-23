@@ -5,7 +5,7 @@ import java.util.*;
 import java.util.regex.*;
 
 public final class SteamLibrary {
-    private static final String[] CLIENTS = {"Program Files (x86)/Steam", "Program Files/Steam", "Steam"};
+    private static final String[] CLIENTS = {"Program Files (x86)/Steam", "Program Files/Steam", "Steam", "Games/Steam", "SteamLibrary/Steam"};
 
     private static File child(File parent, String name) {
         File exact = new File(parent, name);
@@ -44,6 +44,8 @@ public final class SteamLibrary {
         File dir = exe.getParentFile();
         File ui = child(dir, "steamui.dll");
         StringBuilder report = new StringBuilder();
+        String relative = drive.toPath().relativize(dir.toPath()).toString().replace('/', '\\');
+        report.append("Steam folder: C:\\").append(relative).append("\n");
         if (!ui.isFile() || ui.length() == 0)
             report.append("steamui.dll is missing or empty. Run Steam setup again in the same folder.");
         else
@@ -51,8 +53,21 @@ public final class SteamLibrary {
                   .append(" bytes). If it fails to load, check Wine DLL diagnostics.");
         report.append("\nsteamclient.dll: ").append(fileState(child(dir, "steamclient.dll")));
         report.append("\nsteamwebhelper.exe: ").append(webHelperState(dir));
+        report.append("\nSteam package folder: ").append(packageState(dir));
         report.append("\nFile presence alone cannot confirm Steam works; some versions omit optional files.");
         return report.toString();
+    }
+
+    // Updater downloads live here; a large or half-written package folder is
+    // a common reason Steam restarts its update instead of opening.
+    private static String packageState(File dir) {
+        File pkg = child(dir, "package");
+        File[] files = pkg.isDirectory() ? pkg.listFiles(File::isFile) : null;
+        if (files == null || files.length == 0) return "empty or missing";
+        long bytes = 0;
+        for (File file : files) bytes += Math.max(0, file.length());
+        return files.length + (files.length == 1 ? " file, " : " files, ")
+            + bytes / 1000000 + " MB (updater downloads; let Steam finish updating)";
     }
 
     private static String fileState(File file) {
@@ -98,6 +113,26 @@ public final class SteamLibrary {
     }
 
     private static final Pattern PATH = Pattern.compile("^\\s*\"path\"\\s+\"([^\"]+)\"\\s*$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MISSING_DLL = Pattern.compile(
+        "(?i)import_dll[ \\t]+library[ \\t]+([a-z0-9_.+-]{1,120}\\.dll)[ \\t]+(?:\\(which is needed by [^\\r\\n]+\\)[ \\t]+)?not found");
+
+    // Plain-language first line for the Wine log viewer. Only module
+    // basenames are echoed, never paths from the log.
+    public static String diagnosticHint(String log) {
+        if (log == null || log.isBlank())
+            return "No Wine output captured yet. Run a diagnostic or safe-mode launch first.";
+        String lower = log.toLowerCase(Locale.ROOT);
+        if (lower.contains("failed to load steamui") || lower.contains("steamui.dll"))
+            return "SteamUI failed to load. Try safe-mode launch; if it persists, rerun Steam setup in the same folder.";
+        Matcher missing = MISSING_DLL.matcher(log);
+        if (missing.find())
+            return "Wine could not load " + missing.group(1) + ". Rerun Steam setup in the same folder, or check the log for which component needs it.";
+        if (lower.contains("c0000135"))
+            return "A required DLL was not found (c0000135). Rerun Steam setup in the same folder and check the log tail.";
+        if (lower.contains("steamwebhelper") || lower.contains("cef"))
+            return "Steam's browser helper appears in the errors. Safe-mode launch disables its sandbox and GPU process.";
+        return "No known Steam startup pattern in the log. Review the Wine errors, and try safe-mode launch if Steam did not open.";
+    }
     public static Map<String,String> installed(File drive) {
         return installed(drive,null);
     }

@@ -213,7 +213,7 @@ public final class LiteActivity extends AppCompatActivity {
         desktop.setOrientation(LinearLayout.VERTICAL);
         desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(desktop);
-        row("PIXELWIN    /    0.1.21    DEV",12,MINT).setLetterSpacing(.14f);
+        row("PIXELWIN    /    0.1.28    DEV",12,MINT).setLetterSpacing(.14f);
         row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;
@@ -260,6 +260,7 @@ public final class LiteActivity extends AppCompatActivity {
                 action("Steam troubleshooting",false,()->new AlertDialog.Builder(this)
                     .setTitle("Steam startup diagnostics")
                     .setMessage(com.winlator.cmod.core.SteamLibrary.clientStatus(drive(""))+
+                        "\nFree storage: "+drive("").getUsableSpace()/1000000+" MB"+
                         "\n\nTry the diagnostic launch. If Steam shows an error, open the in-session Logs menu and inspect Wine errors. Logs may contain private paths or account details; review before sharing."+
                         "\n\nSafe-mode launch also disables Steam's browser sandbox and GPU process, which are common Wine failure points. Use it to test startup, not as the everyday way to browse the store."+
                         "\n\nSteam safe mode preference: "+(getSharedPreferences("output",0).getBoolean("steamSafeMode",false)?"On":"Off")+" (Configure).")
@@ -272,7 +273,7 @@ public final class LiteActivity extends AppCompatActivity {
                             String log=new String(java.nio.file.Files.readAllBytes(new File(getFilesDir(),"last-wine-debug.txt").toPath()),java.nio.charset.StandardCharsets.UTF_8);
                             TextView details=new TextView(this);
                             details.setTextIsSelectable(true);
-                            details.setText(log.isEmpty()?"No Wine debug output captured.":log);
+                            details.setText(com.winlator.cmod.core.SteamLibrary.diagnosticHint(log)+"\n\n"+(log.isEmpty()?"No Wine debug output captured.":log));
                             ScrollView scroll=new ScrollView(this);
                             scroll.addView(details);
                             new AlertDialog.Builder(this).setTitle("Wine debug log · review before sharing")

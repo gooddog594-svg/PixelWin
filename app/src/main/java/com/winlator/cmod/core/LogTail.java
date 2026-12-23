@@ -39,7 +39,11 @@ public final class LogTail {
         if (tail.length() > maxChars) {
             int drop = tail.length() - maxChars / 2;
             int newline = tail.indexOf("\n", drop);
-            tail.delete(0, newline >= 0 ? newline + 1 : drop);
+            int delete = newline >= 0 ? newline + 1 : drop;
+            // Never drop the newest entry entirely, even when one long line
+            // is larger than half the bound on its own.
+            delete = Math.min(delete, tail.length() - entry.length());
+            tail.delete(0, Math.max(0, delete));
             omitted = true;
             rewrite();
         } else {

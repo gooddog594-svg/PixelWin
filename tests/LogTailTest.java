@@ -44,6 +44,15 @@ public class LogTailTest {
         if(!Files.readString(dir.resolve("closed.txt")).equals("kept\n"))
             throw new AssertionError("append after close");
 
+        // One long line larger than half a small bound must not vanish.
+        Path single=dir.resolve("single.txt");
+        try(LogTailCloseable log=new LogTailCloseable(new LogTail(single.toFile(),4096))){
+            log.tail.append("y".repeat(5000));
+        }
+        String singleKept=Files.readString(single);
+        if(!singleKept.contains("y".repeat(100)) || singleKept.length()>4096+64)
+            throw new AssertionError("single long line lost or unbounded: "+singleKept.length());
+
         System.out.println("Log tail, bound, marker and close checks passed");
     } finally {
         try(var paths=Files.walk(dir)){
