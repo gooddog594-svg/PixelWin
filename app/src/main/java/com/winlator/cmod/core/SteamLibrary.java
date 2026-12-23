@@ -608,11 +608,15 @@ public final class SteamLibrary {
         File exe = client(drive);
         if (exe == null) return Collections.emptyMap();
         File primary = child(exe.getParentFile(), "steamapps");
+        if (Files.isSymbolicLink(primary.toPath())) {
+            report.missing.add("C:");
+            return Collections.emptyMap();
+        }
         Map<String,String> games = scan(primary,wanted,report,"C:",drive);
         for (String id : games.keySet()) report.drives.put(id,"C:");
         if (wanted!=null && !games.isEmpty()) return games;
         File index = child(primary, "libraryfolders.vdf");
-        if (!index.isFile() || index.length() > 1048576) return games;
+        if (Files.isSymbolicLink(index.toPath()) || !index.isFile() || index.length() > 1048576) return games;
         try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(index), StandardCharsets.UTF_8))) {
             Map<String,File> roots = new HashMap<>();
             roots.put("C", drive);
@@ -653,7 +657,9 @@ public final class SteamLibrary {
                     }
                     if (library == null) continue;
                     if (!library.toPath().startsWith(root.toPath())) continue;
-                    File apps = child(library,"steamapps").getCanonicalFile();
+                    File apps = child(library,"steamapps");
+                    if (Files.isSymbolicLink(apps.toPath())) continue;
+                    apps = apps.getCanonicalFile();
                     if (apps.toPath().startsWith(root.toPath()) && seen.add(apps)) {
                         if (!apps.isDirectory() || !apps.canRead()) report.missing.add(letter+":");
                         else scan(apps,wanted,report,letter+":",root).forEach((id,title)->{
@@ -685,16 +691,33 @@ public final class SteamLibrary {
         return overrides + (overrides.isEmpty() || overrides.endsWith(";") ? "" : ";") + "winemenubuilder.exe=";
     }
 
+    private static final Pattern MANIFEST = Pattern.compile("appmanifest_[0-9]{1,10}\\.acf", Pattern.CASE_INSENSITIVE);
+
     public static Map<String,String> scan(File folder){
         return scan(folder,null,new LibraryReport(),"C:",folder);
     }
 
     private static Map<String,String> scan(File folder,String wanted,LibraryReport report,String drive,File root){
-        File common=child(folder,"common");
         Map<String,String> games=new TreeMap<>();
-        File[] files=wanted!=null ? new File[]{new File(folder,"appmanifest_"+wanted+".acf")} : folder.listFiles((d,n)->n.matches("appmanifest_[0-9]{1,10}\\.acf"));
-        if(files==null)return games;
+        if (Files.isSymbolicLink(folder.toPath())) return games;
+        File common=child(folder,"common");
+        // Wine filenames are case-insensitive. Resolve collisions exactly as child() does.
+        Collection<File> files;
+        if (wanted != null) {
+            files = Collections.singletonList(child(folder,"appmanifest_"+wanted+".acf"));
+        } else {
+            File[] entries=folder.listFiles((d,n)->MANIFEST.matcher(n).matches());
+            if (entries == null) return games;
+            Map<String,File> unique = new HashMap<>();
+            for (File entry : entries) {
+                String key=entry.getName().toLowerCase(Locale.ROOT);
+                if (!unique.containsKey(key) || key.equals(entry.getName())) unique.put(key,entry);
+                else if (unique.get(key)!=null && !key.equals(unique.get(key).getName())) unique.put(key,null);
+            }
+            files=unique.values();
+        }
         for(File f:files){
+            if(f==null)continue;
             if(Files.isSymbolicLink(f.toPath())||!f.isFile()||f.length()>1048576)continue;
             try(BufferedReader in=new BufferedReader(new InputStreamReader(new FileInputStream(f),StandardCharsets.UTF_8))){
                 Map<String,String> fields=new HashMap<>();
@@ -703,13 +726,13 @@ public final class SteamLibrary {
                     if(m.matches())fields.putIfAbsent(m.group(1).toLowerCase(Locale.ROOT),m.group(2));
                 }
                 String id=fields.get("appid"),name=fields.get("name");
-                if(valid(id)&&name!=null&&name.length()<=160&&f.getName().equals("appmanifest_"+id+".acf")
+                if(valid(id)&&name!=null&&name.length()<=160&&f.getName().equalsIgnoreCase("appmanifest_"+id+".acf")
                     &&(Integer.parseInt(fields.getOrDefault("stateflags","0"))&4)!=0){
                     String dir=fields.get("installdir");
                     if(dir!=null){
                         if(dir.equals(".") || dir.equals("..") || dir.contains("/") || dir.contains("\\") || dir.contains(":"))continue;
-                        File game=child(common,dir);
-                        if(!game.isDirectory() || !game.canRead()){
+                        File game=Files.isSymbolicLink(common.toPath()) ? new File(common,dir) : child(common,dir);
+                        if(Files.isSymbolicLink(common.toPath()) || Files.isSymbolicLink(game.toPath()) || !game.isDirectory() || !game.canRead()){
                             if(!report.drives.containsKey(id) && !report.absent.containsKey(id)){
                                 report.absent.put(id,drive+" · "+name);
                                 String relative=root.toPath().relativize(game.toPath()).toString().replace('/', '\\');

@@ -189,7 +189,22 @@ public class SteamTest {
         if(!drives.details().isEmpty())throw new AssertionError("stale details");
         Files.writeString(manifest,String.format(sample,"40","4")+"\"installdir\" \"..\"\n");
         if(SteamLibrary.hasGame(drive.toFile(),"40",mappings))throw new AssertionError("invalid directory");
-        System.out.println("Missing, restored, mixed case and invalid game folders passed");
+        Files.writeString(manifest,String.format(sample,"40","4")+"\"installdir\" \"My Game\"\n");
+        Path upper=Files.move(manifest,mappedApps.resolve("AppManifest_40.ACF"));
+        if(!SteamLibrary.hasGame(drive.toFile(),"40",mappings) ||
+            !SteamLibrary.catalog(drive.toFile(),mappings,drives).containsKey("40"))throw new AssertionError("mixed case manifest");
+        Path duplicate=Files.copy(upper,mappedApps.resolve("APPMANIFEST_40.ACF"));
+        if(SteamLibrary.hasGame(drive.toFile(),"40",mappings) ||
+            SteamLibrary.catalog(drive.toFile(),mappings,drives).containsKey("40"))throw new AssertionError("ambiguous manifest");
+        Files.delete(duplicate);
+        Files.move(upper,manifest);
+        Path gameLink=mappedApps.resolve("Common/my game");
+        Files.delete(gameLink);
+        Files.createSymbolicLink(gameLink,outside);
+        if(SteamLibrary.hasGame(drive.toFile(),"40",mappings))throw new AssertionError("linked game folder");
+        Files.delete(gameLink);
+        Files.createDirectory(gameLink);
+        System.out.println("Mixed-case manifests, ambiguous names, linked and restored folders passed");
         Files.writeString(manifest,String.format(sample,"40","4"));
         Files.move(shared,test.resolve("disconnected"));
         SteamLibrary.catalog(drive.toFile(),mappings,drives);

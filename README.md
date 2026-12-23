@@ -1,4 +1,4 @@
-# PixelWin 0.1.52-dev · experimental ARM64 build
+# PixelWin 0.1.53-dev · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. The launcher is tested on an Android 17 emulator without ARM guest libraries. A physical Pixel 8a, Wine, Steam sign-in and game launches still need device testing. Do not rely on the preview for important files or Steam credentials.
 
@@ -21,6 +21,8 @@ If the server refuses a saved download offset (HTTP 416), PixelWin retries once 
 When a selected Steam installation disappears or its selection file becomes unreadable, automatic Steam startup pauses. **Search C: for Steam** can locate another copy. **Use once** keeps your previous selection. To reset it, open **Choose Steam location → Use automatic**.
 
 ## Developer checks
+
+The host suite runs 30 Steam recovery cycles. For an extended check on Linux, run `PW_CYCLES=2880 PW_PAUSE_MS=3000 bash tests/host.sh`. It uses synthetic files, cycles between three Wine homes, disconnects and restores a mapped drive, and checks saved data. The pause is in milliseconds per drive disconnect.
 
 Run `bash tests/host.sh` with JDK 17 on Linux. Pass the pinned runtime APK as an optional argument for the full and compact archive tests. Enable the runtime check in the manual APK workflow to inspect the upstream archives and Valve installer without executing them. The separate launcher job exercises setup and diagnostics on Android 17.
 

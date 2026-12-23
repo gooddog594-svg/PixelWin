@@ -11,7 +11,7 @@ sources=(
 )
 files=()
 for name in "${sources[@]}"; do files+=("$core/$name.java"); done
-java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -d "$out" "${files[@]}" tests/*Test.java
+java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -d "$out" "${files[@]}" tests/*Test.java tests/SteamRecoverySoak.java
 for file in tests/*Test.java; do
     name=$(basename "$file" .java)
     echo "Running $name"
@@ -21,3 +21,4 @@ for file in tests/*Test.java; do
         *) java -cp "$out" "$name" ;;
     esac
 done
+(ulimit -n 64; java -Xmx64m -cp "$out" SteamRecoverySoak "${PW_CYCLES:-30}" "${PW_PAUSE_MS:-0}")

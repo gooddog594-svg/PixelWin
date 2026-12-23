@@ -65,6 +65,13 @@ public class AndroidSmoke {
         Files.createDirectories(drive.resolve("Steam"));
         Files.write(drive.resolve("Steam/steam.exe"), fixture(true));
         Files.write(drive.resolve("Steam/steamui.dll"), dll);
+        Path apps=Files.createDirectories(custom.resolve("SteamApps"));
+        Files.createDirectories(apps.resolve("Common/Testing"));
+        Files.write(apps.resolve("AppManifest_10.ACF"),
+                "\"appid\" \"10\"\n\"name\" \"Testing\"\n\"StateFlags\" \"4\"\n\"installdir\" \"Testing\"\n"
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        check(SteamLibrary.hasGame(root,"10") && SteamLibrary.installed(root).containsKey("10"),
+                "Android catalog and shortcut disagreement");
         Files.delete(exe);
         check(SteamLibrary.startupHold(root,false) != null, "silent fallback");
         check(SteamLibrary.fileReport(root).contains("Fallback client"), "missing recovery option");
