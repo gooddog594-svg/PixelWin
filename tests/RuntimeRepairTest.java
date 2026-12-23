@@ -63,7 +63,6 @@ public class RuntimeRepairTest {
         Path root = Files.createTempDirectory("pixelwin repair ");
         try {
             String fixtures=System.getenv("PW_RUNTIME_FIXTURES");
-            if(fixtures!=null)realRuntime(Path.of(fixtures),root.resolve("stock"));
             Path image = Files.createDirectory(root.resolve("image"));
             File dir = image.toFile();
             check(!RuntimeRepair.canRepair(dir));
@@ -128,6 +127,7 @@ public class RuntimeRepairTest {
                 throw new AssertionError("overwrote directory");
             } catch (IOException expected) { check(Files.isDirectory(wine)); }
             check(Files.readString(game).equals("preserve me"));
+            if(fixtures!=null)realRuntime(Path.of(fixtures),root.resolve("stock"));
             System.out.println("Targeted runtime recovery, partial archive, two architectures and preservation checks passed");
         } finally {
             try (var paths = Files.walk(root)) {

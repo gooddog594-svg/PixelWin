@@ -875,6 +875,39 @@ public final class LiteActivity extends AppCompatActivity {
         });
         status.setText("Optimising storage… Keep PixelWin open.");
     }
+    private int repairStartupFiles(ImageFs image, boolean verify) throws IOException {
+        RuntimeStore.closeArchive();
+        RuntimeRepair.Extractor extract=(asset,stage,targets)->{
+            runOnUiThread(()->{if(!isDestroyed())status.setText("Repairing startup files from "+asset+"…");});
+            return TarCompressorUtils.extract(TarCompressorUtils.Type.XZ,this,asset,stage,
+                (file,size)->targets.get(stage.toPath().relativize(file.toPath().normalize()).toString()));
+        };
+        return verify ? RuntimeRepair.restoreVerified(image.getRootDir(),extract)
+                      : RuntimeRepair.restore(image.getRootDir(),extract);
+    }
+
+    private void confirmStartupRepair(String issues){
+        new AlertDialog.Builder(this).setTitle("Restore original startup files?")
+            .setMessage(issues+"\n\nThis replaces changed files from the saved runtime, including custom edits. Back up any changes you want to keep. No download is started.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Restore",(dialog,which)->{
+                int[] count={0};
+                task(()->{
+                    ImageFs image=ImageFs.find(this);
+                    if(!image.isValid() || image.getVersion()!=ImageFsInstaller.LATEST_VERSION)
+                        throw new IOException("Runtime changed. Check startup files again.");
+                    if(!RuntimePack.verify(RuntimeStore.file(this),RuntimeStore.SHA))
+                        throw new IOException("Use Check runtime archive to replace the saved file first.");
+                    if(!issues.equals(StartupCheck.integrityIssues(image.getRootDir())))
+                        throw new IOException("Startup files changed since the last check. Check again before restoring.");
+                    count[0]=repairStartupFiles(image,true);
+                },()->{
+                    home();
+                    status.setText("Restored "+count[0]+" startup files. All six checksums verified.");
+                });
+            }).show();
+    }
+
     private void checkStartupFiles(){
         int selected=getPreferences(0).getInt("lite",-1);
         File pack=RuntimeStore.file(this);
