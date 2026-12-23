@@ -879,8 +879,9 @@ public final class LiteActivity extends AppCompatActivity {
         RuntimeStore.closeArchive();
         RuntimeRepair.Extractor extract=(asset,stage,targets)->{
             runOnUiThread(()->{if(!isDestroyed())status.setText("Repairing startup files from "+asset+"…");});
-            return TarCompressorUtils.extract(TarCompressorUtils.Type.XZ,this,asset,stage,
-                (file,size)->targets.get(stage.toPath().relativize(file.toPath().normalize()).toString()));
+            try(InputStream source=RuntimeStore.open(this,asset)){
+                return TarCompressorUtils.extractStartupFiles(source,stage,targets);
+            }
         };
         return verify ? RuntimeRepair.restoreVerified(image.getRootDir(),extract)
                       : RuntimeRepair.restore(image.getRootDir(),extract);

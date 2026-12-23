@@ -143,6 +143,13 @@ public abstract class TarCompressorUtils {
         return extract(type, source, destination, null);
     }
 
+    // The caller verifies the stock archive. Select only allowlisted paths and write
+    // exclusively to the unique staging files assigned by RuntimeRepair.
+    public static boolean extractStartupFiles(InputStream source, File stage, java.util.Map<String,File> targets) {
+        return extract(Type.XZ, source, stage,
+                (file,size) -> targets.get(stage.toPath().relativize(file.toPath().normalize()).toString()));
+    }
+
     public static boolean extract(Type type, InputStream source, File destination) {
         return extract(type, source, destination, null);
     }

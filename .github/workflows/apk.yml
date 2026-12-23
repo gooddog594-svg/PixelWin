@@ -94,7 +94,9 @@ jobs:
   launcher:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
+    env:
+      VERIFY_ANDROID_RUNTIME: ${{ (github.event_name == 'workflow_dispatch' && inputs.check_runtime) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[check runtime]')) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -137,12 +139,21 @@ jobs:
           # Compile against source signatures, then load only the APK implementations on ART.
           core=app/src/main/java/com/winlator/cmod/core
           mkdir -p smoke
-          javac --release 17 -d smoke tests/AndroidSmoke.java "$core/SteamLibrary.java" "$core/WineDrive.java"
+          javac --release 17 -d smoke tests/AndroidSmoke.java "$core"/{SteamLibrary,WineDrive,StartupCheck,RuntimeRepair,RuntimePack,Transfer,LiteRecovery,RuntimeFiles}.java
           d8 --min-api 34 --output smoke.zip smoke/AndroidSmoke.class
           adb push smoke.zip /data/local/tmp/pixelwin-smoke.zip
           adb shell chmod 444 /data/local/tmp/pixelwin-smoke.zip
           apk=$(adb shell pm path com.winlator.cmod | head -1 | tr -d '\r' | cut -d: -f2)
           test -n "$apk"
           adb shell mkdir /data/local/tmp/pixelwin-fixtures
-          adb shell "CLASSPATH=/data/local/tmp/pixelwin-smoke.zip:$apk app_process /system/bin AndroidSmoke /data/local/tmp/pixelwin-fixtures" | tee smoke.log
+          runtime=""
+          if [ "$VERIFY_ANDROID_RUNTIME" = true ]; then
+            curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 2 --max-time 300 --max-filesize 699660031 \
+              https://github.com/coffincolors/winlator/releases/download/cmod_v13.1/Winlator-Cmod-v13.1.1.apk -o "$RUNNER_TEMP/runtime.apk"
+            echo "a106e46f3da92263df269fcd1e2b4712b3a35f89e0aaa202e2b6821ab64a1fda  $RUNNER_TEMP/runtime.apk" | sha256sum -c
+            runtime=/data/local/tmp/pixelwin-stock.zip
+            adb push "$RUNNER_TEMP/runtime.apk" "$runtime"
+          fi
+          adb shell "CLASSPATH=/data/local/tmp/pixelwin-smoke.zip:$apk app_process /system/bin AndroidSmoke /data/local/tmp/pixelwin-fixtures $runtime" | tee smoke.log
+          if [ -n "$runtime" ]; then grep -F "Android restored all six files" smoke.log; fi
           grep -F 'Android APK Steam selection' smoke.log

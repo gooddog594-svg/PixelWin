@@ -20,7 +20,39 @@ public class AndroidSmoke {
         if (!ok) throw new AssertionError(issue);
     }
 
+    private static void checkArchive(File pack, File image) throws Exception {
+        for (String name : com.winlator.cmod.core.StartupCheck.requiredFiles()) {
+            File target = new File(image, name);
+            Files.createDirectories(target.getParentFile().toPath());
+            try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(target, "rw")) {
+                file.setLength(com.winlator.cmod.core.StartupCheck.expectedSize(name));
+            }
+            if (name.contains("/bin/")) check(target.setExecutable(true, true), "chmod");
+        }
+        check(com.winlator.cmod.core.StartupCheck.runtimeIssues(image).isEmpty(),"fixture file sizes");
+        check(!com.winlator.cmod.core.StartupCheck.integrityIssues(image).isEmpty(),"undetected corruption");
+        Path save=Files.createDirectories(image.toPath().resolve("home/xuser-2")).resolve("save.dat");
+        Files.write(save,new byte[]{10,20,30});
+        // Resolve the Android-only extraction helper from the installed APK.
+        java.lang.reflect.Method extract=Class.forName("com.winlator.cmod.core.TarCompressorUtils")
+            .getMethod("extractStartupFiles",java.io.InputStream.class,File.class,java.util.Map.class);
+        try(java.util.zip.ZipFile zip=new java.util.zip.ZipFile(pack)){
+            int count=com.winlator.cmod.core.RuntimeRepair.restoreVerified(image,(asset,stage,targets)->{
+                try(java.io.InputStream stream=zip.getInputStream(zip.getEntry("assets/"+asset))){
+                    return (Boolean)extract.invoke(null,stream,stage,targets);
+                } catch(ReflectiveOperationException failure){
+                    throw new java.io.IOException(asset,failure);
+                }
+            });
+            check(count==6,"incorrect replacement count");
+        }
+        check(com.winlator.cmod.core.StartupCheck.integrityIssues(image).isEmpty(),"restored content");
+        check(java.util.Arrays.equals(Files.readAllBytes(save),new byte[]{10,20,30}),"save changed");
+        System.out.println("Android restored all six files from original runtime archives and preserved the save");
+    }
+
     public static void main(String[] args) throws Exception {
+        if(args.length>1)checkArchive(new File(args[1]),new File(args[0],"image"));
         // Exercise the APK's real archive checker in the disposable shell fixture.
         File archive = new File(args[0], "runtime.zip");
         File partial = new File(archive.getPath() + ".partial");
