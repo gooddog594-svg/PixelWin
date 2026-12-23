@@ -122,7 +122,7 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n test -p "$ANDROID_AVD_HOME/test.avd" -k "system-images;android-37.0;google_apis;x86_64"
           echo "path=$ANDROID_AVD_HOME/test.avd" > "$ANDROID_AVD_HOME/test.ini"
-          "$ANDROID_HOME/emulator/emulator" -avd test -memory 2048 -partition-size 2048 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader > emulator.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd test -memory 2048 -partition-size 4096 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader > emulator.log 2>&1 &
           emu=$!
           trap 'tail -25 emulator.log; timeout 5 adb logcat -d -b crash | tail -100; tail -10 emulator.log; timeout 5 adb emu kill || true' EXIT
           zip -qd PixelWin-arm64.apk 'lib/*'
@@ -155,5 +155,5 @@ jobs:
             adb push "$RUNNER_TEMP/runtime.apk" "$runtime"
           fi
           adb shell "CLASSPATH=/data/local/tmp/pixelwin-smoke.zip:$apk app_process /system/bin AndroidSmoke /data/local/tmp/pixelwin-fixtures $runtime" | tee smoke.log
-          if [ -n "$runtime" ]; then grep -F "Android restored all six files" smoke.log; fi
+          if [ -n "$runtime" ]; then grep -F "Android compact runtime verified" smoke.log; fi
           grep -F 'Android APK Steam selection' smoke.log

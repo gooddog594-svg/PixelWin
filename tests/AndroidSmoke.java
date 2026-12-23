@@ -52,7 +52,15 @@ public class AndroidSmoke {
     }
 
     public static void main(String[] args) throws Exception {
-        if(args.length>1)checkArchive(new File(args[1]),new File(args[0],"image"));
+        if(args.length>1) {
+            File stock = new File(args[1]);
+            checkArchive(stock,new File(args[0],"image"));
+            String hash="a106e46f3da92263df269fcd1e2b4712b3a35f89e0aaa202e2b6821ab64a1fda";
+            long saved=com.winlator.cmod.core.RuntimePack.compact(stock,hash);
+            check(saved>78000000L && com.winlator.cmod.core.RuntimePack.verify(stock,hash),"compact verification");
+            checkArchive(stock,new File(args[0],"compact-image"));
+            System.out.println("Android compact runtime verified and restored all six files, saved "+saved+" bytes");
+        }
         // Exercise the APK's real archive checker in the disposable shell fixture.
         File archive = new File(args[0], "runtime.zip");
         File partial = new File(archive.getPath() + ".partial");

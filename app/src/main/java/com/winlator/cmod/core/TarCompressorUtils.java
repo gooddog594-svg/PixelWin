@@ -146,8 +146,8 @@ public abstract class TarCompressorUtils {
     // The caller verifies the stock archive. Select only allowlisted paths and write
     // exclusively to the unique staging files assigned by RuntimeRepair.
     public static boolean extractStartupFiles(InputStream source, File stage, java.util.Map<String,File> targets) {
-        return extract(Type.XZ, source, stage,
-                (file,size) -> targets.get(stage.toPath().relativize(file.toPath().normalize()).toString()));
+        if (targets.isEmpty()) return true;
+        return extract(Type.XZ, source, stage, null, new java.util.HashMap<>(targets));
     }
 
     public static boolean extract(Type type, InputStream source, File destination) {
@@ -165,6 +165,11 @@ public abstract class TarCompressorUtils {
     }
 
     private static boolean extract(Type type, InputStream source, File destination, OnExtractFileListener onExtractFileListener) {
+        return extract(type, source, destination, onExtractFileListener, null);
+    }
+
+    private static boolean extract(Type type, InputStream source, File destination,
+                                   OnExtractFileListener onExtractFileListener, java.util.Map<String, File> pending) {
         if (source == null) return false;
         try (InputStream inStream = getCompressorInputStream(type, source);
              ArchiveInputStream tar = new TarArchiveInputStream(inStream)) {
@@ -172,7 +177,14 @@ public abstract class TarCompressorUtils {
             TarArchiveEntry entry;
             while ((entry = (TarArchiveEntry)tar.getNextEntry()) != null) {
                 if (!tar.canReadEntryData(entry)) continue;
-                File file = new File(destination, entry.getName());
+                File file;
+                if (pending != null) {
+                    String name = entry.getName();
+                    while (name.startsWith("./")) name = name.substring(2);
+                    file = pending.remove(name);
+                    if (file == null) continue;
+                    if (!entry.isFile() || entry.isSymbolicLink() || entry.isLink()) return false;
+                } else file = new File(destination, entry.getName());
 
                 if (onExtractFileListener != null) {
                     file = onExtractFileListener.onExtractFile(file, entry.getSize());
@@ -194,8 +206,10 @@ public abstract class TarCompressorUtils {
                 }
 
                 FileUtils.chmod(file, 0771);
+                // Only selective repairs may stop early. The caller verifies staged output.
+                if (pending != null && pending.isEmpty()) return true;
             }
-            return true;
+            return pending == null;
         }
         catch (IOException e) {
             e.printStackTrace();
