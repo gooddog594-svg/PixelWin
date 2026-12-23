@@ -1,5 +1,7 @@
 """Check the actual upstream runtime without executing any guest code."""
 import hashlib,sys,subprocess,zipfile,tarfile,io
+from pathlib import Path
+fixtures=Path(sys.argv[2]) if len(sys.argv)>2 else None
 path=sys.argv[1]
 h=hashlib.sha256()
 with open(path,'rb') as f:
@@ -29,6 +31,15 @@ with zipfile.ZipFile(path) as z:
                 for entry in archive:
                     key=entry.name.removeprefix('./').rstrip('/')
                     names[key]=(entry.size,entry.issym(),entry.isdir())
+                    if key in sizes and name in ('imagefs.txz','proton-9.0-arm64ec.txz'):
+                        assert entry.isfile() and entry.size==sizes[key]
+                        payload=archive.extractfile(entry).read()
+                        relative=('opt/proton-9.0-arm64ec/' if name.startswith('proton') else '')+key
+                        print('Runtime digest',relative,hashlib.sha256(payload).hexdigest(),flush=True)
+                        if fixtures:
+                            dest=fixtures/relative
+                            dest.parent.mkdir(parents=True,exist_ok=True)
+                            dest.write_bytes(payload)
             for key in expected:
                 assert key in names,(name,key,[p for p in names if p.endswith('/'+key)])
                 size,link,directory=names[key]
