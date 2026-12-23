@@ -55,6 +55,14 @@ public class StartupCheckTest {
             contains(stale,"Saved location unavailable");
             if(stale.contains("Private Folder")) throw new AssertionError(stale);
             Files.delete(setting);
+            Path exe=Files.createDirectories(prefix.resolve("drive_c/Steam")).resolve("Steam.exe");
+            Files.createFile(exe);
+            contains(StartupCheck.inspect(image,env.toFile(),true,true),"steam.exe in standard folders · empty");
+            Files.writeString(exe,"truncated");
+            String damaged=StartupCheck.inspect(image,env.toFile(),true,true);
+            contains(damaged,"incomplete executable header");
+            if(damaged.contains(root.toString()) || damaged.contains("private name"))throw new AssertionError(damaged);
+            Files.delete(exe);
             Files.createDirectories(prefix.resolve("dosdevices"));
             Files.createSymbolicLink(prefix.resolve("dosdevices/c:"),Paths.get("../drive_c"));
             String installed=StartupCheck.inspect(image,env.toFile(),true,false);

@@ -153,12 +153,7 @@ public final class StartupCheck {
         } else {
             out.append("\nCustom component selection · bundled checks skipped.");
         }
-        File client = SteamLibrary.client(drive);
-        out.append("\n\nSteam · ");
-        if (!SteamLibrary.savedIssue(drive).isEmpty())
-            out.append("Saved location unavailable. Check Choose Steam location.\n");
-        if (client == null) out.append("No usable client found. Try Search C: for Steam.");
-        else out.append(SteamLibrary.clientStatus(drive));
+        out.append("\n\nSteam · ").append(SteamLibrary.clientSummary(drive));
         File installer = new File(drive, "SteamSetup.exe");
         if (installer.exists() || Files.isSymbolicLink(installer.toPath())) {
             String issue = Transfer.steamInstallerIssue(installer);

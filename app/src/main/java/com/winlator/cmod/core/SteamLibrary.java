@@ -26,6 +26,31 @@ public final class SteamLibrary {
         return Files.isSymbolicLink(file.toPath()) ? null : file;
     }
 
+    private static String executableStatus(File file) {
+        return file == null ? "symbolic link skipped" : !file.exists() ? "missing" : !file.isFile() ? "not a file" :
+            file.length() == 0 ? "empty" : !file.canRead() ? "unreadable" : Objects.toString(imageProblem(file), "present");
+    }
+
+    // Share only fixed filenames and status labels. Local troubleshooting shows paths.
+    public static String clientSummary(File drive) {
+        StringBuilder text=new StringBuilder();
+        boolean fallback=!savedIssue(drive).isEmpty();
+        if(fallback)text.append("Saved location unavailable. Check Choose Steam location.\n");
+        if(client(drive)!=null) {
+            if(fallback)text.append("Alternative installation · ");
+            return text.append("steam.exe passed file checks. ").append(clientStatus(drive)).toString();
+        }
+        Set<String> problems=new LinkedHashSet<>();
+        for(String path:CLIENTS) {
+            String status=executableStatus(standardClient(drive,path));
+            if(!status.equals("missing") && !status.equals("present"))problems.add(status);
+        }
+        text.append("No usable client found. steam.exe in standard folders · ")
+            .append(problems.isEmpty()?"missing":String.join(", ",problems))
+            .append(". Try Search C: for Steam.");
+        return text.toString();
+    }
+
     public static String missingClient(File drive) {
         StringBuilder report = new StringBuilder("Steam could not start. Checked these locations:");
         String issue = savedIssue(drive);
@@ -33,8 +58,7 @@ public final class SteamLibrary {
         for (String path : CLIENTS) {
             File file = standardClient(drive, path);
             report.append("\nC:\\").append(path.replace('/', '\\')).append("\\steam.exe — ")
-                .append(file == null ? "symbolic link skipped" : !file.exists() ? "missing" : !file.isFile() ? "not a file" :
-                    file.length() == 0 ? "empty" : !file.canRead() ? "unreadable" : Objects.toString(imageProblem(file), "present"));
+                .append(executableStatus(file));
         }
         return report.append("\n\nSteamSetup.exe is the installer. Finish setup in one of these folders on the Lite C: drive.").toString();
     }

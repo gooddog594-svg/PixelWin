@@ -125,6 +125,9 @@ public class AndroidSmoke {
         }
         check(SteamLibrary.startupHold(root,false) != null, "silent fallback");
         check(SteamLibrary.fileReport(root).contains("Fallback client"), "missing recovery option");
+        String shared=SteamLibrary.clientSummary(root);
+        check(shared.contains("Alternative installation") && !shared.contains("My Games")
+                && !shared.contains(args[0]),"private path in Steam summary");
         Files.write(exe, fixture(false));
         check(exe.toFile().equals(SteamLibrary.client(root)), "original client not restored");
         Files.write(drive.resolve(".pixelwin-steam-path"), new byte[0]);
