@@ -539,26 +539,19 @@ public final class LiteActivity extends AppCompatActivity {
         menu.show();
     }
     private static final int STEAM_PICK=110;
-    private static final long STEAM_BYTES=2380800L;
-    private static final String STEAM_HASH="7d3654531c32d941b8cae81c4137fc542172bfa9635f169cb392f245a0a12bcb";
     private void steamSetupReady(boolean diagnostics){
-        String key="pendingSetup:"+lite.id;
-        if(foreground && !isFinishing()){
-            launch("setup",diagnostics);
-            getPreferences(0).edit().remove(key).apply();
-        }else{
-            // Resume through installSteam so the staged file is rechecked.
-            getPreferences(0).edit().putBoolean(key,true).apply();
-        }
+        // Keep recovery available if the process exits before Wine produces a window.
+        getPreferences(0).edit().putBoolean("pendingSetup:"+lite.id,true).apply();
+        if(foreground && !isFinishing())launch("setup",diagnostics);
     }
     private void installSteam(){installSteam(false);}
     private void installSteam(boolean diagnostics){
-        final long size=STEAM_BYTES;
+        final long size=Transfer.STEAM_BYTES;
         File target=drive("SteamSetup.exe");
         File cache=new File(getCacheDir(),"steam-7d365453.exe");
         task(()->Transfer.installer(
             new java.net.URL("https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe"),
-            cache,target,size,STEAM_HASH,
+            cache,target,size,Transfer.STEAM_HASH,
             bytes->runOnUiThread(()->status.setText(bytes==size?"Preparing Steam setup…":
                 "Steam installer · "+(bytes*100/size)+"%"))),()->{
             steamSetupReady(diagnostics);
@@ -757,7 +750,7 @@ public final class LiteActivity extends AppCompatActivity {
     void launch(String target,boolean diagnostics,boolean requestedSafeMode){
         final boolean safeMode=SteamLibrary.safeMode(target,requestedSafeMode,
             getSharedPreferences("output",0).getBoolean("steamSafeMode",false));
-        if("setup".equals(target) && (!drive("SteamSetup.exe").canRead() || drive("SteamSetup.exe").length()!=STEAM_BYTES)){
+        if("setup".equals(target) && (!drive("SteamSetup.exe").canRead() || drive("SteamSetup.exe").length()!=Transfer.STEAM_BYTES)){
             error("Missing or incomplete C:\\SteamSetup.exe. Run Steam setup again.");
             return;
         }
@@ -827,7 +820,7 @@ public final class LiteActivity extends AppCompatActivity {
             task(()->{
                 try(InputStream in=getContentResolver().openInputStream(data.getData())){
                     if(in==null)throw new IOException("Cannot read the selected installer.");
-                    Transfer.copy(in,target,STEAM_BYTES,STEAM_HASH,this::progress);
+                    Transfer.copy(in,target,Transfer.STEAM_BYTES,Transfer.STEAM_HASH,this::progress);
                 }
             },()->{
                 steamSetupReady(false);

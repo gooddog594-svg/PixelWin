@@ -125,9 +125,19 @@ public class TransferTest {
             pe[84]=(byte)arch;pe[85]=(byte)(arch>>>8);
             save(pe,dst,128,null);
         }
+        if(!Transfer.steamInstallerIssue(dst).contains("wrong size"))throw new AssertionError("incorrect size");
+        try(RandomAccessFile temp=new RandomAccessFile(dst,"rw")){temp.setLength(Transfer.STEAM_BYTES);}
+        if(!Transfer.steamInstallerIssue(dst).contains("SHA-256"))throw new AssertionError("same-size replacement");
+        Files.createSymbolicLink(cache.toPath(),dst.toPath());
+        if(!Transfer.steamInstallerIssue(cache).contains("symbolic link"))throw new AssertionError("linked installer");
+        Files.delete(cache.toPath());
+        if(!Transfer.steamInstallerIssue(cache).contains("missing"))throw new AssertionError("missing installer");
+        System.out.println("Staged Steam installer size, link, digest and absence checks passed");
         if(args.length>0){
             byte[] steam=Files.readAllBytes(Path.of(args[0]));
             save(steam,dst,16777216,"7d3654531c32d941b8cae81c4137fc542172bfa9635f169cb392f245a0a12bcb");
+            if(!Transfer.steamInstallerIssue(dst).isEmpty())throw new AssertionError(Transfer.steamInstallerIssue(dst));
+            System.out.println("Valve installer passed the pre-launch verification");
             save(steam,dst,16777216,null);
         }
         Files.delete(dst.toPath());Files.delete(dir.toPath());

@@ -709,6 +709,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     if (!winStarted[0]) {
                         xServerView.getRenderer().setCursorVisible(true);
                         firstFrame = true;
+                        if ("setup".equals(getIntent().getStringExtra("pixelwin"))) {
+                            int setupId = getIntent().getIntExtra("container_id", 0);
+                            // Activity.getPreferences uses its local class name as the file name.
+                            if (setupId > 0) getSharedPreferences(LiteActivity.class.getSimpleName(), 0)
+                                    .edit().remove("pendingSetup:" + setupId).apply();
+                        }
                         routeHandler.removeCallbacks(checkFirstFrame);
                         routeHandler.post(() -> { if (timeoutDialog != null) timeoutDialog.dismiss(); });
                         preloaderDialog.closeOnUiThread();
@@ -2861,7 +2867,13 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         } else {
             // Append EXTRA_EXEC_ARGS from overrideEnvVars if it exists
             String launch = getIntent().getStringExtra("pixelwin");
-            if ("setup".equals(launch)) args = "C:\\SteamSetup.exe";
+            if ("setup".equals(launch)) {
+                File drive = new File(container.getRootDir(), ".wine/drive_c");
+                String issue = com.winlator.cmod.core.Transfer.steamInstallerIssue(new File(drive, "SteamSetup.exe"));
+                if (!issue.isEmpty()) throw new IllegalStateException(issue + " Resume Steam setup to restore the installer.");
+                bionicLauncher.setSteamDirectory(drive);
+                args = "C:\\SteamSetup.exe";
+            }
             else if ("notepad".equals(launch)||"taskmgr".equals(launch)||"winecfg".equals(launch))
                 args = "\""+launch+".exe\"";
             else if ("probe".equals(launch)) args = "\"C:\\PixelProbe.exe\"";

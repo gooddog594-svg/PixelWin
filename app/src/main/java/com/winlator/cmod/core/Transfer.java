@@ -6,6 +6,23 @@ import java.security.*;
 import java.util.function.LongConsumer;
 
 public final class Transfer {
+    public static final long STEAM_BYTES=2380800L;
+    public static final String STEAM_HASH="7d3654531c32d941b8cae81c4137fc542172bfa9635f169cb392f245a0a12bcb";
+
+    /** Check the staged copy again on the launch worker. The guest can change C: files. */
+    public static String steamInstallerIssue(File file) {
+        String name="C:\\SteamSetup.exe";
+        try {
+            if(java.nio.file.Files.isSymbolicLink(file.toPath())) return name+" is a symbolic link.";
+            if(!file.isFile()) return name+" is missing.";
+            if(!file.canRead()) return name+" is unreadable.";
+            if(file.length()!=STEAM_BYTES) return name+" has the wrong size ("+file.length()+" bytes).";
+            return matches(file,STEAM_BYTES,STEAM_HASH) ? "" : name+" failed SHA-256 verification.";
+        } catch(Exception unavailable) {
+            return "Could not verify "+name+".";
+        }
+    }
+
     public static boolean matches(File src,long size,String expected) throws Exception {
         if(!src.isFile() || src.length()!=size)return false;
         MessageDigest digest=MessageDigest.getInstance("SHA-256");
@@ -74,7 +91,7 @@ public final class Transfer {
     // Keep unfinished downloads outside the Wine drive. Only publish a verified file.
     public static synchronized void installer(URL url, File cache, File target, long size,
                                               String sha, LongConsumer progress) throws Exception {
-        if (matches(target,size,sha)) {
+        if (!java.nio.file.Files.isSymbolicLink(target.toPath()) && matches(target,size,sha)) {
             progress.accept(size);
             return;
         }

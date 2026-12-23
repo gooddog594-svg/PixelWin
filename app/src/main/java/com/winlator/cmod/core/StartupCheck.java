@@ -122,6 +122,11 @@ public final class StartupCheck {
             out.append("Saved location unavailable. Check Choose Steam location.\n");
         if (client == null) out.append("No usable client found. Try Search C: for Steam.");
         else out.append(SteamLibrary.clientStatus(drive));
+        File installer = new File(drive, "SteamSetup.exe");
+        if (installer.exists() || Files.isSymbolicLink(installer.toPath())) {
+            String issue = Transfer.steamInstallerIssue(installer);
+            out.append("\n").append(issue.isEmpty() ? "SteamSetup.exe verified · installer only" : issue);
+        }
         return out.toString();
     }
 
