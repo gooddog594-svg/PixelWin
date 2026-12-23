@@ -104,8 +104,8 @@ public final class LiteActivity extends AppCompatActivity {
             File driveC=drive("");
             Iterable<String[]> mappedDrives=lite.drivesIterator();
             task(()->{
-                if(!com.winlator.cmod.core.SteamLibrary.hasGame(driveC,id,mappedDrives))
-                    throw new IOException("Game unavailable. Open Installed Steam games to check for missing folders or drives.");
+                String issue=SteamLibrary.gameIssue(driveC,id,mappedDrives);
+                if(!issue.isEmpty())throw new IOException(issue);
             },()->{
                 if(!isFinishing() && foreground) launch("game:"+id);
                 else if(!isFinishing()) status.setText("Open Installed Steam games to launch.");
@@ -163,8 +163,8 @@ public final class LiteActivity extends AppCompatActivity {
                         File root=drive("");
                         Iterable<String[]> drives=lite.drivesIterator();
                         task(()->{
-                            if(!SteamLibrary.hasGame(root,retry.substring(5),drives))
-                                throw new IOException("Game unavailable. Check Installed Steam games and reconnect its drive.");
+                            String issue=SteamLibrary.gameIssue(root,retry.substring(5),drives);
+                            if(!issue.isEmpty())throw new IOException(issue);
                         },()->{
                             if(lite!=null && lite.id==id && foreground)launch(retry,true);
                             else status.setText("Retry from Last startup warning when ready.");

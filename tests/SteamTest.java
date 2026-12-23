@@ -182,7 +182,15 @@ public class SteamTest {
         if(!issues.contains("App ID 40") || !issues.contains("App ID 50") ||
             !issues.contains("D:\\Library\\SteamApps\\common\\My Game") || !issues.contains("Second Game") ||
             issues.contains(test.toString()))throw new AssertionError(issues);
+        String gameIssue=SteamLibrary.gameIssue(drive.toFile(),"40",mappings);
+        if(!gameIssue.contains("D:\\Library\\SteamApps\\common\\My Game") || gameIssue.contains("Second Game")
+            || gameIssue.contains(test.toString()))throw new AssertionError(gameIssue);
+        Files.writeString(second,"");
+        if(!SteamLibrary.gameIssue(drive.toFile(),"50",mappings).contains("appmanifest_50.acf — empty"))
+            throw new AssertionError("empty manifest issue");
         Files.delete(second);
+        if(!SteamLibrary.gameIssue(drive.toFile(),"50",mappings).contains("No usable appmanifest_50.acf"))
+            throw new AssertionError("absent manifest issue");
         Files.createDirectories(mappedApps.resolve("Common/my game"));
         if(!SteamLibrary.catalog(drive.toFile(),mappings,drives).containsKey("40") || !drives.warning().isEmpty())
             throw new AssertionError("restored folder");
@@ -206,7 +214,11 @@ public class SteamTest {
         Files.createDirectory(gameLink);
         System.out.println("Mixed-case manifests, ambiguous names, linked and restored folders passed");
         Files.writeString(manifest,String.format(sample,"40","4"));
+        if(!SteamLibrary.gameIssue(drive.toFile(),"40",mappings).isEmpty())throw new AssertionError("restored game issue");
         Files.move(shared,test.resolve("disconnected"));
+        if(!SteamLibrary.gameIssue(drive.toFile(),"40",mappings).contains("Unavailable libraries · D:"))
+            throw new AssertionError("drive label missing");
+        System.out.println("Shortcut diagnostics for missing manifests, empty files, missing folders and disconnected drives passed");
         SteamLibrary.catalog(drive.toFile(),mappings,drives);
         if(!drives.driveOf("40").isEmpty() || !drives.warning().contains("D:") || drives.warning().contains("Z:"))
             throw new AssertionError("stale drive report");

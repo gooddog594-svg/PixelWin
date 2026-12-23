@@ -73,6 +73,9 @@ public class AndroidSmoke {
         check(SteamLibrary.hasGame(root,"10") && SteamLibrary.installed(root).containsKey("10"),
                 "Android catalog and shortcut disagreement");
         SteamLibrary.launch(root,"steam",false,exe.toFile().getAbsolutePath());
+        Files.delete(apps.resolve("Common/Testing"));
+        check(SteamLibrary.gameIssue(root,"10",java.util.Collections.emptyList()).contains("Common\\Testing"),
+                "expected shortcut path missing");
         Files.delete(exe);
         try {
             SteamLibrary.launch(root,"steam",false,exe.toFile().getAbsolutePath());

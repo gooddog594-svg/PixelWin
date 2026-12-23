@@ -2880,6 +2880,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             else if ("steam".equals(launch) || (launch!=null && launch.startsWith("game:")
                     && com.winlator.cmod.core.SteamLibrary.valid(launch.substring(5))))
             {
+                if (launch.startsWith("game:")) {
+                    String issue = com.winlator.cmod.core.SteamLibrary.gameIssue(
+                        new File(container.getRootDir(), ".wine/drive_c"), launch.substring(5), container.drivesIterator());
+                    if (!issue.isEmpty()) throw new IllegalStateException(issue);
+                }
                 com.winlator.cmod.core.SteamLibrary.SteamLaunch steam =
                     com.winlator.cmod.core.SteamLibrary.launch(new File(container.getRootDir(), ".wine/drive_c"), launch,
                         getIntent().getBooleanExtra("steam_safe_mode", false),

@@ -572,11 +572,31 @@ public final class SteamLibrary {
         return valid(id) && installed(drive,id,mappings).containsKey(id);
     }
 
+    // Empty means launchable. Only use Windows paths in game-specific diagnostics.
+    public static String gameIssue(File drive, String id, Iterable<String[]> mappings) {
+        if (!valid(id)) return "Invalid Steam app ID. Recreate the shortcut from Installed Steam games.";
+        LibraryReport report = new LibraryReport();
+        if (installed(drive,id,mappings,report).containsKey(id)) return "";
+        if (!report.clientFound) return missingClient(drive);
+        StringBuilder result = new StringBuilder("Steam game unavailable · App ID ").append(id);
+        if (report.folders.containsKey(id))
+            result.append("\nCheck the game folder ").append(report.folders.get(id));
+        else if (report.manifestIssue != null)
+            result.append("\n").append(report.manifestIssue);
+        else result.append("\nNo usable appmanifest_").append(id).append(".acf found in the checked libraries.");
+        if (!report.missing.isEmpty())
+            result.append("\nUnavailable libraries · ").append(String.join(", ",report.missing))
+                .append(". Check the drive mapping and reconnect storage.");
+        return result.append("\nOpen Installed Steam games to rescan or verify the game in Steam.").toString();
+    }
+
     public static Map<String,String> installed(File drive,Iterable<String[]> mappings) {
         return installed(drive,null,mappings);
     }
 
     public static final class LibraryReport {
+        private boolean clientFound;
+        private String manifestIssue;
         private final Map<String,String> drives = new HashMap<>();
         private final Set<String> missing = new TreeSet<>();
 
@@ -603,6 +623,8 @@ public final class SteamLibrary {
     }
 
     public static Map<String,String> catalog(File drive,Iterable<String[]> mappings,LibraryReport report) {
+        report.clientFound = false;
+        report.manifestIssue = null;
         report.drives.clear();
         report.missing.clear();
         report.absent.clear();
@@ -617,6 +639,7 @@ public final class SteamLibrary {
     private static Map<String,String> installed(File drive,String wanted,Iterable<String[]> mappings,LibraryReport report) {
         File exe = client(drive);
         if (exe == null) return Collections.emptyMap();
+        report.clientFound = true;
         File primary = child(exe.getParentFile(), "steamapps");
         if (Files.isSymbolicLink(primary.toPath())) {
             report.missing.add("C:");
@@ -728,6 +751,12 @@ public final class SteamLibrary {
         }
         for(File f:files){
             if(f==null)continue;
+            if (wanted != null && (f.exists() || Files.isSymbolicLink(f.toPath()))) {
+                String reason = Files.isSymbolicLink(f.toPath()) ? "linked file skipped" :
+                    !f.isFile() || !f.canRead() ? "unreadable" : f.length()==0 ? "empty" :
+                    f.length()>1048576 ? "larger than 1 MiB" : "incomplete or invalid installation record";
+                report.manifestIssue = drive + " · " + f.getName() + " — " + reason;
+            }
             if(Files.isSymbolicLink(f.toPath())||!f.isFile()||f.length()>1048576)continue;
             try(BufferedReader in=new BufferedReader(new InputStreamReader(new FileInputStream(f),StandardCharsets.UTF_8))){
                 Map<String,String> fields=new HashMap<>();
