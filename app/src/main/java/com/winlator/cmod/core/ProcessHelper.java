@@ -14,7 +14,7 @@ import java.util.Arrays;
 import java.util.List;
 
 public abstract class ProcessHelper {
-    public static final boolean PRINT_DEBUG = true; // FIXME change to false
+    public static final boolean PRINT_DEBUG = false;
     private static final ArrayList<Callback<String>> debugCallbacks = new ArrayList<>();
     private static final byte SIGCONT = 18;
     private static final byte SIGSTOP = 19;
@@ -87,9 +87,9 @@ public abstract class ProcessHelper {
 
         int pid = -1;
         try {
-            Log.d("ProcessHelper", "Splitting command: " + command);
+
             String[] splitCommand = splitCommand(command);
-            Log.d("ProcessHelper", "Split command result: " + Arrays.toString(splitCommand));
+
             Log.d("ProcessHelper", "Starting process...");
             ProcessBuilder pb = new ProcessBuilder(splitCommand);
             pb.directory(workingDir);
@@ -98,16 +98,16 @@ public abstract class ProcessHelper {
             synchronized (debugCallbacks) { capture = !debugCallbacks.isEmpty(); }
             if (!capture) {
                 File null_file = new File("/dev/null");
-                pb.redirectError(null_file);
+                if (warning == null) pb.redirectError(null_file);
                 pb.redirectOutput(null_file);
             }
             //java.lang.Process process = Runtime.getRuntime().exec(splitCommand, envp, workingDir);
-            java.lang.Process process = LaunchMonitor.start(pb, warning);
+            java.lang.Process process = LaunchMonitor.start(pb, warning, capture ? ProcessHelper::publishDebugLine : null);
 
             // Drain both pipes even if Android denies access to the PID field.
             if (capture) {
                 createDebugThread(process.getInputStream());
-                createDebugThread(process.getErrorStream());
+
             }
 
             // Accessing hidden field
@@ -122,9 +122,15 @@ public abstract class ProcessHelper {
 
         }
         catch (Exception e) {
-            Log.e("ProcessHelper", "Error executing command: " + command, e);
+            Log.e("ProcessHelper", "Could not start process or read its process ID", e);
         }
         return pid;
+    }
+
+    private static void publishDebugLine(String line) {
+        synchronized (debugCallbacks) {
+            for (Callback<String> callback : debugCallbacks) callback.call(line);
+        }
     }
 
     private static void createDebugThread(final InputStream inputStream) {

@@ -452,12 +452,25 @@ public final class SteamLibrary {
         }
     }
 
+    private static final Pattern LINK_ERROR = Pattern.compile(
+        "(?i)(?:cannot link executable|dlopen failed:|error while loading shared )[^\\r\\n]{0,512}?" +
+        "(?:library [\"'](?:[^\"'\\r\\n]*/)?|libraries:\\s+)([a-z0-9_.+-]{1,120}\\.so(?:\\.\\d+)*)" +
+        "(?:[\"'] not found|: cannot open shared object file)");
+
+    // Only fixed labels and validated basenames may enter the saved launch warning.
+    public static String launchFileHint(String log) {
+        Matcher link = LINK_ERROR.matcher(log);
+        if (link.find()) return "Missing native library · " + link.group(1)
+                + "\nRun Check startup files and verify the runtime archive.";
+        return fileErrors(log);
+    }
+
     public static String diagnosticHint(String log) {
         if (log == null || log.trim().isEmpty()) return "No output captured. Run a diagnostic launch first.";
         String lower = log.toLowerCase(Locale.ROOT);
         if (lower.contains("no space left on device") || lower.contains("disk full"))
             return "Storage may be full. Free space on the phone and retry the update.";
-        String files = fileErrors(log);
+        String files = launchFileHint(log);
         if (!files.isEmpty()) return files;
         if (lower.contains("failed to load steamui.dll") || lower.contains("could not load steamui.dll"))
             return "Steam reported a UI loading error. Check the DLL status in Steam troubleshooting. A present file can still have missing dependencies.";

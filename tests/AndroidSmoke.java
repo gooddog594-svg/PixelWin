@@ -81,6 +81,15 @@ public class AndroidSmoke {
             check(replacement.contains("failed verification") && replacement.contains("50% saved"),replacement);
         }
         System.out.println("Android partial, oversized and damaged runtime checks passed");
+        java.util.concurrent.BlockingQueue<String> warnings=new java.util.concurrent.LinkedBlockingQueue<>();
+        Process failure=com.winlator.cmod.core.LaunchMonitor.start(new ProcessBuilder(
+            "/system/bin/sh","-c","printf 'CANNOT LINK EXECUTABLE \"/private/wine\": library \"libguest.so\" not found' >&2; exit 17"),
+            warnings::add);
+        check(failure.waitFor(10,java.util.concurrent.TimeUnit.SECONDS),"blocked stderr");
+        String warning=warnings.poll(5,java.util.concurrent.TimeUnit.SECONDS);
+        check(warning!=null && warning.contains("libguest.so") && warning.contains("code 17")
+                && !warning.contains("private"),"Android native loader warning");
+        System.out.println("Android early exit warning with native library and no private path passed");
         String hint = SteamLibrary.diagnosticHint(
                 "0044:err:module:loader_init Importing dlls for L\"C:\\private\\Steam.exe\" failed, status c0000142");
         check(hint.contains("Steam.exe · DLL initialization failed") && !hint.contains("private"), "Wine summary");

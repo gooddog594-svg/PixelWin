@@ -46,7 +46,18 @@ public class SteamRecoverySoak {
                 check(SteamLibrary.catalog(c.toFile(),mappings,report).isEmpty()
                     && report.warning().contains("D:") && !SteamLibrary.hasGame(c.toFile(),id,mappings),cycle,"disconnected");
                 if(pause>0) {
-                    Thread.sleep(pause);
+                    // Deliver a late error on a real pipe while the drive is offline.
+                    var warnings=new java.util.concurrent.LinkedBlockingQueue<String>();
+                    String delay=String.format(Locale.ROOT,"%.3f",pause/1000.0);
+                    String module="library"+cycle+".dll";
+                    Process child=com.winlator.cmod.core.LaunchMonitor.start(new ProcessBuilder(
+                        "sh","-c","printf 'err:module:import_dll Library ' >&2; sleep \"$1\"; "+
+                        "printf '%s (which is needed by C:/private/Steam.exe) not found' \"$2\" >&2; exit 7",
+                        "sh",delay,module),warnings::add);
+                    check(child.waitFor(pause+5000L,java.util.concurrent.TimeUnit.MILLISECONDS),cycle,"pipe stalled");
+                    String notice=warnings.poll(5,java.util.concurrent.TimeUnit.SECONDS);
+                    check(notice!=null && notice.contains(module) && !notice.contains("private")
+                            && notice.contains("code 7"),cycle,"wrong launch warning");
                     check(!SteamLibrary.hasGame(c.toFile(),id,mappings),cycle,"stale shortcut while offline");
                 }
                 Files.move(offline,share);

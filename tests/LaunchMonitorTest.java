@@ -15,6 +15,23 @@ public class LaunchMonitorTest {
         if (failure == null || !failure.contains("code 17")) throw new AssertionError(failure);
         LaunchMonitor.start(new ProcessBuilder("sh", "-c", "exit 0"), messages::add).waitFor();
         if (messages.poll(1, TimeUnit.SECONDS) != null) throw new AssertionError("False warning");
+        for(String[] sample:new String[][]{
+            {"CANNOT LINK EXECUTABLE \"/private/wine\": library \"libmissing.so\" not found: needed by /private/bin","libmissing.so"},
+            {"dlopen failed: library \"/private/libplugin.so.2\" not found","libplugin.so.2"},
+            {"wine: error while loading shared libraries: libhost.so: cannot open shared object file","libhost.so"},
+            {"err:module:import_dll Library missing.dll (which is needed by C:/private/Steam.exe) not found","missing.dll"},
+            {"wine: failed to open \"C:/private/Steam.exe\": c0000034","Steam.exe"},
+            {"random account private details","code 19"}}){
+            LaunchMonitor.start(new ProcessBuilder("sh","-c","printf '%s' \"$1\" >&2; exit 19","sh",sample[0]),messages::add).waitFor();
+            String notice=messages.poll(5,TimeUnit.SECONDS);
+            if(notice==null || !notice.contains(sample[1]) || notice.contains("private"))throw new AssertionError(sample[1]+" "+notice);
+        }
+        var debug=new LinkedBlockingQueue<String>();
+        var noisy=LaunchMonitor.start(new ProcessBuilder("sh","-c","head -c 200000 /dev/zero >&2; echo >&2; echo final >&2; exit 9"),
+                messages::add,debug::add);
+        if(!noisy.waitFor(5,TimeUnit.SECONDS) || messages.poll(5,TimeUnit.SECONDS)==null
+                || debug.remove().length()!=4096 || !debug.remove().equals("final"))throw new AssertionError("blocked stderr");
+        System.out.println("Native and Wine failures, no raw paths, bounded stderr and diagnostic forwarding passed");
         System.out.println("Missing executable, failed exit and normal exit passed");
     }
 }

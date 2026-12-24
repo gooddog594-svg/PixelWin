@@ -139,7 +139,7 @@ jobs:
           # Compile against source signatures, then load only the APK implementations on ART.
           core=app/src/main/java/com/winlator/cmod/core
           mkdir -p smoke
-          javac --release 17 -d smoke tests/AndroidSmoke.java "$core"/{SteamLibrary,WineDrive,StartupCheck,RuntimeRepair,RuntimePack,Transfer,LiteRecovery,RuntimeFiles}.java
+          javac --release 17 -d smoke tests/AndroidSmoke.java "$core"/{LaunchMonitor,Callback,SteamLibrary,WineDrive,StartupCheck,RuntimeRepair,RuntimePack,Transfer,LiteRecovery,RuntimeFiles}.java
           d8 --min-api 34 --output smoke.zip smoke/AndroidSmoke.class
           adb push smoke.zip /data/local/tmp/pixelwin-smoke.zip
           adb shell chmod 444 /data/local/tmp/pixelwin-smoke.zip
