@@ -200,21 +200,37 @@ public final class LiteActivity extends AppCompatActivity {
         }
         int choice=getPreferences(0).getInt("boot",0);
         if(choice!=1 && choice!=2) return;
+        int environment=lite.id;
+        File expected=choice==2?SteamLibrary.client(drive("")):null;
         if(choice==2){
-            String hold=com.winlator.cmod.core.SteamLibrary.startupHold(drive(""),
-                getPreferences(0).getBoolean("pendingSetup:"+lite.id,false));
-            if(hold!=null){status.setText(hold);return;}
+            String hold=SteamLibrary.startupHold(drive(""),
+                getPreferences(0).getBoolean("pendingSetup:"+environment,false),expected);
+            if(hold!=null || expected==null){
+                status.setText(hold!=null?hold:"Steam location changed. Check Choose Steam location.");
+                return;
+            }
         }
+        String details="Environment #"+environment
+            +(expected==null?"":"\n"+SteamLibrary.location(drive(""),expected))+"\n\n";
         Runnable boot=()->{
+            if(bootDialog==null)return;
             cancelBoot();
-            launch(choice==1?"desktop":"steam");
+            if(!foreground || isFinishing() || lite==null || lite.id!=environment)return;
+            if(choice==2){
+                String hold=SteamLibrary.startupHold(drive(""),
+                    getPreferences(0).getBoolean("pendingSetup:"+environment,false),expected);
+                if(hold!=null){home();status.setText(hold);return;}
+            }
+            launch(choice==1?"desktop":"steam",false,false,expected);
         };
         bootDialog=new AlertDialog.Builder(this)
             .setTitle(choice==1?"Start Windows 10-style desktop":"Start Steam")
-            .setMessage("Starting in 3 seconds…")
+            .setMessage(details+"Starting in 3 seconds…")
             .setPositiveButton("Start now",(dialog,which)->boot.run())
             .setNegativeButton("Stay in launcher",(dialog,which)->cancelBoot())
             .setOnCancelListener(dialog->cancelBoot()).show();
+        bootTimer.postDelayed(()->{if(bootDialog!=null)bootDialog.setMessage(details+"Starting in 2 seconds…");},1000);
+        bootTimer.postDelayed(()->{if(bootDialog!=null)bootDialog.setMessage(details+"Starting in 1 second…");},2000);
         bootTimer.postDelayed(boot,3000);
     }
     private void launcherOptions(){
@@ -360,7 +376,7 @@ public final class LiteActivity extends AppCompatActivity {
             action("Find Steam in other environments",false,this::findSteamEnvironments);
             boolean pending=getPreferences(0).getBoolean("pendingSetup:"+lite.id,false);
             String progress=Transfer.steamProgress(getCacheDir());
-            if(installed)action("Open Steam",true,()->launch("steam"));
+            if(installed)action("Open Steam",true,()->launch("steam",false,false,homeClient));
             else if(!pending){
                 if(!progress.isEmpty())row(progress,14,GRAY);
                 action(progress.isEmpty()?"Install Steam from Valve":"Resume Steam download",true,this::installSteam);
@@ -772,6 +788,9 @@ public final class LiteActivity extends AppCompatActivity {
     void launch(String target){ launch(target,false,false); }
     void launch(String target,boolean diagnostics){ launch(target,diagnostics,false); }
     void launch(String target,boolean diagnostics,boolean requestedSafeMode){
+        launch(target,diagnostics,requestedSafeMode,null);
+    }
+    private void launch(String target,boolean diagnostics,boolean requestedSafeMode,File expectedClient){
         final boolean safeMode=SteamLibrary.safeMode(target,requestedSafeMode,
             getSharedPreferences("output",0).getBoolean("steamSafeMode",false));
         if("setup".equals(target) && (!drive("SteamSetup.exe").canRead() || drive("SteamSetup.exe").length()!=Transfer.STEAM_BYTES)){
@@ -780,6 +799,10 @@ public final class LiteActivity extends AppCompatActivity {
         }
         boolean needsClient="steam".equals(target)||target.startsWith("game:");
         File selectedClient=needsClient?SteamLibrary.client(drive("")):null;
+        if(expectedClient!=null && !expectedClient.equals(selectedClient)){
+            error("Steam location changed. Check Choose Steam location and try again.");
+            return;
+        }
         if(needsClient && selectedClient==null){
             error(com.winlator.cmod.core.SteamLibrary.missingClient(drive("")));
             return;

@@ -557,11 +557,20 @@ public final class SteamLibrary {
     }
 
     public static String startupHold(File drive, boolean pendingSetup) {
+        return startupHold(drive, pendingSetup, null);
+    }
+
+    public static String startupHold(File drive, boolean pendingSetup, File expectedClient) {
         if (pendingSetup) return "Steam setup is waiting. Resume or dismiss it before automatic startup.";
         String issue = savedIssue(drive);
         if (!issue.isEmpty()) return "Automatic startup paused. " + issue;
-        if (client(drive) == null) return missingClient(drive);
-        if (!hasUI(drive)) return "Automatic startup paused. Open Steam manually to finish updating or check Steam troubleshooting.";
+        File current = client(drive);
+        if (current == null) return missingClient(drive);
+        if (expectedClient != null && !current.equals(expectedClient))
+            return "Automatic startup paused. Steam location changed. Check Choose Steam location.";
+        if (!usableUI(current.getParentFile()))
+            return "Automatic startup paused. " + location(drive,current)
+                + "\nOpen Steam manually to finish updating or check Steam troubleshooting.";
         return null;
     }
 

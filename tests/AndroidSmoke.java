@@ -189,6 +189,9 @@ public class AndroidSmoke {
         check(SteamLibrary.startupHold(root,false) != null, "empty setting treated as automatic");
         SteamLibrary.chooseClient(root, "");
         check(SteamLibrary.startupHold(root,false) == null, "explicit reset failed");
+        check(SteamLibrary.startupHold(root,false,exe.toFile())!=null,"automatic launch switched clients");
+        check(SteamLibrary.startupHold(root,false,SteamLibrary.client(root))==null,"same client blocked");
+        System.out.println("Android automatic launch refused a changed Steam installation");
         System.out.println("Android APK Steam selection, game command, Wine home and C: checks passed");
     }
 }

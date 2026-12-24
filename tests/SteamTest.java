@@ -321,6 +321,14 @@ public class SteamTest {
         Files.write(complete.resolve("SteamUI.dll"),library(false));
         if(!SteamLibrary.location(drive.toFile()).equals("C:\\Games\\Steam\\Steam.exe"))
             throw new AssertionError("Incomplete copy shadowed the client with a UI");
+        java.io.File beforeCountdown=SteamLibrary.client(drive.toFile());
+        if(SteamLibrary.startupHold(drive.toFile(),false,beforeCountdown)!=null)
+            throw new AssertionError("stable countdown blocked");
+        Files.write(stub.resolveSibling("steamui.dll"),library(false));
+        String changedPath=SteamLibrary.startupHold(drive.toFile(),false,beforeCountdown);
+        if(changedPath==null || !changedPath.contains("location changed") || SteamLibrary.startupHold(drive.toFile(),false)!=null)
+            throw new AssertionError("countdown switched clients");
+        Files.write(stub.resolveSibling("steamui.dll"),fixture(false));
         Files.delete(complete.resolve("SteamUI.dll"));
         if(!SteamLibrary.client(drive.toFile()).equals(stub.toFile()) || !SteamLibrary.location(drive.toFile()).contains("Check steamui.dll"))
             throw new AssertionError("Missing UI hint");

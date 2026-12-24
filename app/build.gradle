@@ -20,8 +20,8 @@ android {
 
         targetSdkVersion 28
 
-        versionCode 88
-        versionName "0.1.68-dev"
+        versionCode 89
+        versionName "0.1.69-dev"
         resValue "string", "pixelwin_version", versionName
 
         // External native build from Winlator
