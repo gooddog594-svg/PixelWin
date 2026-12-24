@@ -3,14 +3,10 @@ package com.winlator.cmod.core;
 import android.os.Process;
 import android.util.Log;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 public abstract class ProcessHelper {
@@ -82,6 +78,12 @@ public abstract class ProcessHelper {
 
     public static int exec(String command, String[] envp, File workingDir,
                            Callback<Integer> terminationCallback, Callback<String> warning) {
+        return exec(command,envp,workingDir,terminationCallback,warning,new LaunchMonitor.Evidence());
+    }
+
+    public static int exec(String command, String[] envp, File workingDir,
+                           Callback<Integer> terminationCallback, Callback<String> warning,
+                           LaunchMonitor.Evidence evidence) {
         // Store env vars for future use
         EnvironmentManager.setEnvVars(envp);
 
@@ -101,14 +103,8 @@ public abstract class ProcessHelper {
                 if (warning == null) pb.redirectError(null_file);
                 pb.redirectOutput(null_file);
             }
-            //java.lang.Process process = Runtime.getRuntime().exec(splitCommand, envp, workingDir);
-            java.lang.Process process = LaunchMonitor.start(pb, warning, capture ? ProcessHelper::publishDebugLine : null);
-
-            // Drain both pipes even if Android denies access to the PID field.
-            if (capture) {
-                createDebugThread(process.getInputStream());
-
-            }
+            java.lang.Process process = LaunchMonitor.start(pb, warning,
+                    capture ? ProcessHelper::publishDebugLine : null, evidence);
 
             // Accessing hidden field
             Log.d("ProcessHelper", "Accessing hidden field to get PID");
@@ -131,25 +127,6 @@ public abstract class ProcessHelper {
         synchronized (debugCallbacks) {
             for (Callback<String> callback : debugCallbacks) callback.call(line);
         }
-    }
-
-    private static void createDebugThread(final InputStream inputStream) {
-        new Thread(() -> {
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    if (PRINT_DEBUG) System.out.println(line);
-                    synchronized (debugCallbacks) {
-                        if (!debugCallbacks.isEmpty()) {
-                            for (Callback<String> callback : debugCallbacks) callback.call(line);
-                        }
-                    }
-                }
-            }
-            catch (IOException e) {
-                Log.e("ProcessHelper", "Error in debug thread", e);
-            }
-        }, "PixelWin-log-reader").start();
     }
 
     public static void removeAllDebugCallbacks() {

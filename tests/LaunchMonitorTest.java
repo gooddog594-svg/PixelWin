@@ -31,6 +31,21 @@ public class LaunchMonitorTest {
                 messages::add,debug::add);
         if(!noisy.waitFor(5,TimeUnit.SECONDS) || messages.poll(5,TimeUnit.SECONDS)==null
                 || debug.remove().length()!=4096 || !debug.remove().equals("final"))throw new AssertionError("blocked stderr");
+        var evidence=new LaunchMonitor.Evidence();
+        var log=new LinkedBlockingQueue<String>();
+        var quiet=LaunchMonitor.start(new ProcessBuilder("sh","-c",
+                "head -c 200000 /dev/zero; echo; echo done; echo 'wine: could not load kernel32.dll, status c0000135' >&2"),
+                messages::add,log::add,evidence);
+        if(!quiet.waitFor(5,TimeUnit.SECONDS))throw new AssertionError("blocked stdout");
+        var first=log.poll(3,TimeUnit.SECONDS);
+        var second=log.poll(3,TimeUnit.SECONDS);
+        var third=log.poll(3,TimeUnit.SECONDS);
+        var lines=java.util.List.of(first,second,third);
+        if(!lines.contains("done") || lines.stream().noneMatch(line->line.length()==4096)
+                || !evidence.summary().contains("kernel32.dll") || !messages.isEmpty())
+            throw new AssertionError("deferred timeout evidence");
+        if(!new LaunchMonitor.Evidence().summary().isEmpty())throw new AssertionError("cross-launch leak");
+        System.out.println("Bounded stdout, stderr and isolated no-window evidence passed");
         System.out.println("Native and Wine failures, no raw paths, bounded stderr and diagnostic forwarding passed");
         System.out.println("Missing executable, failed exit and normal exit passed");
     }

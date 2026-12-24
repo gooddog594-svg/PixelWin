@@ -20,6 +20,7 @@ import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.contents.ContentProfile;
 import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.core.Callback;
+import com.winlator.cmod.core.LaunchMonitor;
 import com.winlator.cmod.core.DefaultVersion;
 import com.winlator.cmod.core.EnvVars;
 import com.winlator.cmod.core.EvshimPatcher;
@@ -60,6 +61,8 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
     private String box64Preset = Box86_64Preset.COMPATIBILITY;
     private Callback<Integer> terminationCallback;
     private Callback<String> launchWarning;
+    private volatile LaunchMonitor.Evidence launchEvidence = new LaunchMonitor.Evidence();
+    public String startupHint() { return launchEvidence.summary(); }
     public void setLaunchWarning(Callback<String> warning) { launchWarning = warning; }
     private static final Object lock = new Object();
     private boolean wow64Mode = true;
@@ -424,6 +427,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         }
 
         File workingDir = steamDirectory != null && overriddenCommand.isEmpty() ? steamDirectory : rootDir;
+        launchEvidence = new LaunchMonitor.Evidence();
         return ProcessHelper.exec(command, envVars.toStringArray(), workingDir, (status) -> {
             synchronized (lock) {
                 pid = -1;
@@ -432,7 +436,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
                 if (terminationCallback != null)
                     terminationCallback.call(status);
             }
-        }, launchWarning);
+        }, launchWarning, launchEvidence);
     }
 
     private void addBox64EnvVars(EnvVars envVars, boolean enableLogs) {

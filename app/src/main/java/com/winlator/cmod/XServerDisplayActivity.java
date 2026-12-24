@@ -252,8 +252,14 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
     private android.app.AlertDialog startupWarning;
     private final Runnable checkFirstFrame = () -> {
-        if (!firstFrame) showStartupWarning("No application window appeared in 90 seconds.\nLast step: " + startupStep, true);
+        if (!firstFrame) showStartupWarning(timeoutMessage(), true);
     };
+
+    private String timeoutMessage() {
+        String hint=bionicLauncher==null?"":bionicLauncher.startupHint();
+        return "No application window appeared in 90 seconds.\nLast step: "+startupStep
+            +(hint.isEmpty()?"":"\n\nObserved during startup\n"+hint);
+    }
 
     private boolean recordedLaunchError;
 
@@ -276,7 +282,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     private void showStartupWarning(String message, boolean timeout) {
         if (isDestroyed() || isFinishing() || closingSession || (timeout && firstFrame)) return;
-        rememberWarning(timeout ? "No application window appeared in 90 seconds." : message, timeout);
+        rememberWarning(message, timeout);
         routeHandler.removeCallbacks(checkFirstFrame);
         if (startupWarning != null) startupWarning.dismiss();
         if (preloaderDialog != null) preloaderDialog.close();
@@ -1958,6 +1964,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
         if (getIntent().getBooleanExtra("steam_diagnostics", false))
             envVars.put("WINEDEBUG", "-all,err+all,warn+module");
+        else if (!enableWineDebug && (com.winlator.cmod.core.SteamLibrary.steamSession(pixelTarget)
+                || "desktop".equals(pixelTarget)))
+            envVars.put("WINEDEBUG", "-all,err+module");
         guestProgramLauncherComponent.setEnvVars(envVars);
         guestProgramLauncherComponent.setTerminationCallback((status) -> finish());
 

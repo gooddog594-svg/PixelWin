@@ -15,6 +15,11 @@ public final class LaunchMonitor {
 
     public static Process start(ProcessBuilder builder, Callback<String> warning,
                                 Callback<String> debug) throws IOException {
+        return start(builder, warning, debug, new Evidence());
+    }
+
+    public static Process start(ProcessBuilder builder, Callback<String> warning,
+                                Callback<String> debug, Evidence evidence) throws IOException {
         final Process process;
         try {
             process = builder.start();
@@ -23,18 +28,23 @@ public final class LaunchMonitor {
                 + "\nWorking folder: " + builder.directory() + "\n" + failure.getMessage());
             throw failure;
         }
-        FailureHint hint = new FailureHint();
+        FailureHint hint = new FailureHint(evidence);
         hint.enabled = warning != null;
         Thread stderr = new Thread(() -> drain(process.getErrorStream(), hint, debug), "PixelWin-stderr");
         if (warning != null || debug != null) stderr.start();
+        if (debug != null) {
+            FailureHint output = new FailureHint(null);
+            output.enabled = false;
+            new Thread(() -> drain(process.getInputStream(), output, debug), "PixelWin-stdout").start();
+        }
         if (warning != null) {
             new Thread(() -> {
                 try {
                     if (!process.waitFor(60, TimeUnit.SECONDS)) return;
                     int code = process.exitValue();
+                    stderr.join(350);
                     if (code != 0) {
                         // A child may inherit the pipe. Never wait indefinitely for EOF.
-                        stderr.join(350);
                         String detail = hint.message;
                         warning.call("The Wine launch process exited within one minute with code " + code + "."
                                 + (detail.isEmpty() ? "" : "\n\n" + detail));
@@ -50,7 +60,15 @@ public final class LaunchMonitor {
         return process;
     }
 
+    // Per-launch snapshot for a later no-window timeout. Never retain full process output.
+    public static final class Evidence {
+        private volatile String summary = "";
+        public String summary() { return summary; }
+    }
+
     private static final class FailureHint {
+        private final Evidence evidence;
+        FailureHint(Evidence evidence) { this.evidence = evidence; }
         volatile String message = "";
         volatile boolean enabled = true;
 
@@ -58,7 +76,10 @@ public final class LaunchMonitor {
             if (!enabled) return;
             String summary = SteamLibrary.launchFileHint(line);
             if (!summary.isEmpty() && (message.isEmpty() || summary.startsWith("Missing native")
-                    || summary.contains("• Missing "))) message = summary;
+                    || summary.contains("• Missing "))) {
+                message = summary;
+                if (evidence != null) evidence.summary = summary;
+            }
         }
     }
 
