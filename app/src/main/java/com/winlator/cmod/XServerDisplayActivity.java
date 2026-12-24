@@ -265,6 +265,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         String report = com.winlator.cmod.core.SteamLibrary.startupReport(target, startupStep, message,
             getIntent().getBooleanExtra("steam_diagnostics", false));
         getSharedPreferences("startup", 0).edit()
+            .putBoolean("pauseOnce:" + id, true)
             .putString("warning:" + id, report)
             .putString("retry:" + id, com.winlator.cmod.core.SteamLibrary.retryLabel(target) != null ? target : "")
             .putLong("warningTime:" + id, System.currentTimeMillis())
@@ -286,7 +287,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             .setTitle("Startup problem · " + getIntent().getStringExtra("pixelwin"))
             .setMessage(message + "\n\n" + advice + "\n\nYou can keep waiting if setup is still running.")
             .setPositiveButton("Return to launcher", (dialog, which) -> {
-                getSharedPreferences("startup", 0).edit().putBoolean("pauseOnce", true).apply();
+                getSharedPreferences("startup", 0).edit().putBoolean("pauseOnce:" + getIntent().getIntExtra("container_id",0), true).apply();
                 exitApp();
             })
             .setNegativeButton(timeout ? "Keep waiting" : "Stay here", (dialog, which) -> {

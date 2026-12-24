@@ -1,4 +1,5 @@
 import com.winlator.cmod.core.SteamLibrary;
+import com.winlator.cmod.core.StartupAttempt;
 import com.winlator.cmod.core.WineDrive;
 import java.nio.file.*;
 import java.util.*;
@@ -9,6 +10,16 @@ public class SteamRecoverySoak {
         if (!ok) throw new AssertionError("Cycle "+cycle+" "+message);
     }
     public static void main(String[] args) throws Exception {
+        if(args.length==5 && args[0].equals("child")){
+            StartupAttempt attempt=new StartupAttempt("game:"+args[1],"0.1.64-dev",true);
+            StartupAttempt.Step stage=StartupAttempt.Step.valueOf(args[2]);
+            Files.writeString(Path.of(args[3]),attempt.encode(stage));
+            System.err.print("err:module:import_dll Library ");
+            System.err.flush();
+            Thread.sleep(Integer.parseInt(args[4]));
+            System.err.println("library"+args[1]+".dll (which is needed by C:/private/Steam.exe) not found");
+            System.exit(7);
+        }
         int cycles=args.length>0?Integer.parseInt(args[0]):30;
         int pause=args.length>1?Integer.parseInt(args[1]):0;
         Path root=Files.createTempDirectory("PixelWin café 東京 ");
@@ -48,13 +59,18 @@ public class SteamRecoverySoak {
                 if(pause>0) {
                     // Deliver a late error on a real pipe while the drive is offline.
                     var warnings=new java.util.concurrent.LinkedBlockingQueue<String>();
-                    String delay=String.format(Locale.ROOT,"%.3f",pause/1000.0);
-                    String module="library"+cycle+".dll";
+                    String module="library"+id+".dll";
+                    Path checkpoint=home.resolve("checkpoint");
+                    StartupAttempt.Step step=StartupAttempt.Step.values()[cycle%StartupAttempt.Step.values().length];
                     Process child=com.winlator.cmod.core.LaunchMonitor.start(new ProcessBuilder(
-                        "sh","-c","printf 'err:module:import_dll Library ' >&2; sleep \"$1\"; "+
-                        "printf '%s (which is needed by C:/private/Steam.exe) not found' \"$2\" >&2; exit 7",
-                        "sh",delay,module),warnings::add);
+                        Path.of(System.getProperty("java.home"),"bin","java").toString(),"-Xmx32m","-cp",
+                        System.getProperty("java.class.path"),"SteamRecoverySoak","child",id,
+                        step.name(),checkpoint.toString(),Integer.toString(pause)),warnings::add);
                     check(child.waitFor(pause+5000L,java.util.concurrent.TimeUnit.MILLISECONDS),cycle,"pipe stalled");
+                    StartupAttempt recovered=StartupAttempt.interrupted(Files.readString(checkpoint));
+                    check(recovered!=null && recovered.step==step && recovered.target.equals("game:"+id)
+                            && recovered.diagnostics,cycle,"cross-process checkpoint");
+                    Files.delete(checkpoint);
                     String notice=warnings.poll(5,java.util.concurrent.TimeUnit.SECONDS);
                     check(notice!=null && notice.contains(module) && !notice.contains("private")
                             && notice.contains("code 7"),cycle,"wrong launch warning");

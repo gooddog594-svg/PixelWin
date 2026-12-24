@@ -154,6 +154,7 @@ jobs:
             runtime=/data/local/tmp/pixelwin-stock.zip
             adb push "$RUNNER_TEMP/runtime.apk" "$runtime"
           fi
+          adb shell "CLASSPATH=/data/local/tmp/pixelwin-smoke.zip:$apk app_process /system/bin AndroidSmoke /data/local/tmp/pixelwin-fixtures --write-stage"
           adb shell "CLASSPATH=/data/local/tmp/pixelwin-smoke.zip:$apk app_process /system/bin AndroidSmoke /data/local/tmp/pixelwin-fixtures $runtime" | tee smoke.log
           if [ -n "$runtime" ]; then grep -F "Android compact runtime verified" smoke.log; fi
           grep -F 'Android APK Steam selection' smoke.log

@@ -23,16 +23,18 @@ public final class StartupAttempt {
     }
 
     public final String token, target, version;
-    public final long started;
+    public final long started, elapsedSeconds;
+    private final long origin=System.nanoTime();
     public final Step step;
     public final boolean diagnostics;
 
     public StartupAttempt(String target, String version, boolean diagnostics) {
         this(PROCESS + "/" + UUID.randomUUID(), SteamLibrary.retryLabel(target)==null ? "" : target,
-                version, System.currentTimeMillis(), Step.WINDOWS, diagnostics);
+                version, System.currentTimeMillis(), Step.WINDOWS, diagnostics, -1);
     }
 
-    private StartupAttempt(String token, String target, String version, long started, Step step, boolean diagnostics) {
+    private StartupAttempt(String token, String target, String version, long started, Step step, boolean diagnostics, long elapsedSeconds) {
+        this.elapsedSeconds=elapsedSeconds;
         this.token=token;
         this.target=target;
         this.version=version;
@@ -42,7 +44,8 @@ public final class StartupAttempt {
     }
 
     public String encode(Step current) {
-        return String.join("|", token, target, version, Long.toString(started), current.name(), diagnostics?"1":"0");
+        return String.join("|", token, target, version, Long.toString(started), current.name(), diagnostics?"1":"0",
+                Long.toString(Math.max(0,(System.nanoTime()-origin)/1_000_000_000L)));
     }
 
     public boolean owns(String saved) {
@@ -52,18 +55,20 @@ public final class StartupAttempt {
     public static StartupAttempt interrupted(String saved) {
         if (saved==null || saved.length()>256 || saved.startsWith(PROCESS+"/")) return null;
         String[] fields=saved.split("\\|",-1);
-        if (fields.length!=6 || !fields[0].matches("[a-f0-9-]{36}/[a-f0-9-]{36}")
+        if ((fields.length!=6 && fields.length!=7) || !fields[0].matches("[a-f0-9-]{36}/[a-f0-9-]{36}")
                 || (!fields[1].isEmpty() && SteamLibrary.retryLabel(fields[1])==null)
                 || !fields[2].matches("[a-zA-Z0-9._+-]{1,48}") || !fields[5].matches("[01]")) return null;
         try {
             long time=Long.parseLong(fields[3]);
-            if(time<=0)return null;
-            return new StartupAttempt(fields[0],fields[1],fields[2],time,Step.valueOf(fields[4]),"1".equals(fields[5]));
+            long seconds=fields.length==7 ? Long.parseLong(fields[6]) : -1;
+            if(time<=0 || seconds < -1 || seconds > 604800)return null;
+            return new StartupAttempt(fields[0],fields[1],fields[2],time,Step.valueOf(fields[4]),"1".equals(fields[5]),seconds);
         } catch(IllegalArgumentException invalid) { return null; }
     }
 
     public String report() {
-        return SteamLibrary.startupReport(target,step.label,
+        String timing=elapsedSeconds<0?"":" · "+elapsedSeconds+" s after launch";
+        return SteamLibrary.startupReport(target,step.label+timing,
             "PixelWin stopped before recording a Windows application window. This is the last saved step. "
             +"The cause is unknown. Run Check startup files before retrying.",diagnostics);
     }

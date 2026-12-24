@@ -52,6 +52,18 @@ public class AndroidSmoke {
     }
 
     public static void main(String[] args) throws Exception {
+        Path handoff=new File(args[0],"boot-record").toPath();
+        if(args.length==2 && "--write-stage".equals(args[1])){
+            com.winlator.cmod.core.StartupAttempt launched=new com.winlator.cmod.core.StartupAttempt("game:10","0.1.64-dev",true);
+            Files.write(handoff,launched.encode(com.winlator.cmod.core.StartupAttempt.Step.SERVICES)
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return;
+        }
+        com.winlator.cmod.core.StartupAttempt recovered=com.winlator.cmod.core.StartupAttempt.interrupted(
+                new String(Files.readAllBytes(handoff),java.nio.charset.StandardCharsets.UTF_8));
+        check(recovered!=null && recovered.target.equals("game:10") && recovered.diagnostics
+                && recovered.report().contains("Starting Windows services"),"different process");
+        System.out.println("Android recovered a previous process startup step");
         if(args.length>1) {
             File stock = new File(args[1]);
             checkArchive(stock,new File(args[0],"image"));

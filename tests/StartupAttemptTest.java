@@ -15,6 +15,10 @@ public class StartupAttemptTest {
                 if(restored==null || restored.step!=step || !restored.diagnostics || restored.started!=attempt.started
                     || !restored.report().contains(step.label) || restored.report().contains("private"))
                     throw new AssertionError(previous);
+                if(restored.elapsedSeconds<0 || !restored.report().contains("s after launch"))throw new AssertionError("timing");
+                String old=previous.substring(0,previous.lastIndexOf('|'));
+                if(StartupAttempt.interrupted(old).elapsedSeconds!=-1 || StartupAttempt.interrupted(old+"|-2")!=null)
+                    throw new AssertionError("old record or invalid duration");
                 if(StartupAttempt.interrupted(previous.replace("|"+step.name()+"|","|bogus|"))!=null)
                     throw new AssertionError("invalid step");
             }
