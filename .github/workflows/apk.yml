@@ -4,6 +4,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      sample_recovery:
+        description: "With the runtime check, exercise 300 delayed Steam recovery cases"
+        type: boolean
+        default: false
       check_runtime:
         description: "Verify the pinned runtime and Steam installer downloads"
         type: boolean
@@ -17,7 +21,7 @@ jobs:
   runtime:
     if: (github.event_name == 'workflow_dispatch' && inputs.check_runtime) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[check runtime]'))
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,6 +38,8 @@ jobs:
           export PW_RUNTIME_FIXTURES="$RUNNER_TEMP/startup-files"
           python3 tests/runtime.py "$RUNNER_TEMP/runtime.apk" "$PW_RUNTIME_FIXTURES"
           bash tests/host.sh "$RUNNER_TEMP/runtime.apk"
+        env:
+          PW_RECOVERY_SAMPLE: ${{ (inputs.sample_recovery || contains(github.event.head_commit.message, '[sample recovery]')) && '1' || '0' }}
       - name: Check Valve installer against the pinned build without running it
         if: ${{ !cancelled() }}
         run: |

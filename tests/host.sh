@@ -22,3 +22,9 @@ for file in tests/*Test.java; do
     esac
 done
 (ulimit -n 64; java -Xmx64m -cp "$out" SteamRecoverySoak "${PW_CYCLES:-30}" "${PW_PAUSE_MS:-0}")
+if [[ "${PW_RECOVERY_SAMPLE:-0}" == 1 ]]; then
+    for locale in en tr ja; do
+        echo "Checking delayed DLL errors under $locale"
+        (ulimit -n 64; java -Duser.language="$locale" -Dfile.encoding=UTF-8 -Xmx64m -cp "$out" SteamRecoverySoak 100 1600)
+    done
+fi

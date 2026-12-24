@@ -16,6 +16,7 @@ public class SteamRecoverySoak {
             Path destination=Path.of(args[3]);
             Path temp=destination.resolveSibling("next");
             Files.writeString(temp,attempt.encode(stage));
+            System.err.println("err:module:import_dll Library startup"+args[1]+".dll (which is needed by C:/private/Steam.exe) not found");
             System.err.print("err:module:import_dll Library ");
             System.err.flush();
             Files.move(temp,destination,StandardCopyOption.ATOMIC_MOVE);
@@ -89,7 +90,7 @@ public class SteamRecoverySoak {
                             && recovered.diagnostics,cycle,"cross-process checkpoint");
                     Files.delete(checkpoint);
                     String notice=warnings.poll(5,java.util.concurrent.TimeUnit.SECONDS);
-                    check(notice!=null && notice.contains(module) && !notice.contains("private")
+                    check(notice!=null && notice.contains(module) && notice.contains("startup"+id+".dll") && !notice.contains("private")
                             && notice.contains("code 7"),cycle,"wrong launch warning");
                     check(!SteamLibrary.hasGame(c.toFile(),id,mappings),cycle,"stale shortcut while offline");
                 }
