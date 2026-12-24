@@ -328,7 +328,8 @@ public final class LiteActivity extends AppCompatActivity {
             }
             int ceiling=getSharedPreferences("output",0).getInt("ceiling",1080);
             row(lite.getScreenSize()+"  →  up to "+ceiling+"p  ·  FEX",14,MINT);
-            boolean installed=steamInstalled();
+            File homeClient=SteamLibrary.client(drive(""));
+            boolean installed=homeClient!=null;
             if(getSharedPreferences("startup",0).contains("warning:"+lite.id))
                 action("Last startup warning",false,this::showLastWarning);
             int boot=getPreferences(0).getInt("boot",0);
@@ -353,7 +354,7 @@ public final class LiteActivity extends AppCompatActivity {
             row("Thermal scaling lowers output down to 720p when hot. Brightness and screen-awake settings apply only inside PixelWin. The optional Battery Saver cap is applied when launching a DXVK session. 50 FPS is a game cap, not a display refresh rate. "+
                 (power.isSustainedPerformanceModeSupported()?"Sustained mode may trade peak speed for steadier play. ":"")+
                 "Battery Saver is controlled in Android settings.",14,GRAY);
-            row(lite.getName()+" · #"+lite.id+"\n"+com.winlator.cmod.core.SteamLibrary.location(drive("")),14,GRAY);
+            row(lite.getName()+" · #"+lite.id+"\n"+SteamLibrary.location(drive(""),homeClient),14,GRAY);
             action("Search C: for Steam",false,this::searchSteamDrive);
             action("Choose Steam location",false,this::chooseSteamLocation);
             action("Find Steam in other environments",false,this::findSteamEnvironments);

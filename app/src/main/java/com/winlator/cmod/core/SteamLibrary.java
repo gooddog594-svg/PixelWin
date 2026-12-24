@@ -69,8 +69,16 @@ public final class SteamLibrary {
     }
 
     private static boolean usableUI(File dir) {
-        File ui = child(dir, "steamui.dll");
-        return readable(ui) && imageProblem(ui, true) == null;
+        return dllIssue(child(dir, "steamui.dll")) == null;
+    }
+
+    private static String dllIssue(File file) {
+        if (Files.isSymbolicLink(file.toPath())) return "symbolic link skipped";
+        if (!file.exists()) return "missing";
+        if (!file.isFile()) return "not a file";
+        if (file.length() == 0) return "empty";
+        if (!file.canRead()) return "unreadable";
+        return imageProblem(file, true);
     }
 
     private static String imageProblem(File file, boolean dll) {
@@ -118,10 +126,20 @@ public final class SteamLibrary {
     }
 
     public static String location(File drive, File exe) {
-        if (exe == null) return "Steam.exe not found in checked folders";
+        if (exe == null) {
+            String saved = savedIssue(drive);
+            if (!saved.isEmpty()) return saved;
+            for (String folder : CLIENTS) {
+                File candidate = standardClient(drive, folder);
+                String status = executableStatus(candidate);
+                if (!"missing".equals(status) && !"present".equals(status))
+                    return "C:\\" + folder.replace('/', '\\') + "\\steam.exe · " + status;
+            }
+            return "steam.exe missing from standard folders. Try Search C: for Steam.";
+        }
         String path = drive.toPath().relativize(exe.toPath()).toString().replace('/', '\\');
-        return "C:\\" + path + (usableUI(exe.getParentFile())
-            ? "" : " · Check steamui.dll");
+        String issue = dllIssue(child(exe.getParentFile(), "steamui.dll"));
+        return "C:\\" + path + (issue == null ? "" : "\nCheck steamui.dll · " + issue);
     }
 
     private static File preference(File drive) {
@@ -258,8 +276,7 @@ public final class SteamLibrary {
                         try {
                             if (file.equals(resolveCustom(drive, name))) {
                                 File ui = child(folder, "steamui.dll");
-                                String issue = !ui.isFile() ? "missing" : ui.length() == 0 ? "empty" :
-                                    !ui.canRead() ? "unreadable" : imageProblem(ui, true);
+                                String issue = dllIssue(ui);
                                 result.paths.put(name, issue == null);
                                 if (issue != null) result.uiIssues.put(name, issue);
                             }
@@ -560,14 +577,9 @@ public final class SteamLibrary {
         for (String name : new String[]{"steam.exe", "steamui.dll", "steamclient.dll", "steamclient64.dll"}) {
             File f = child(folder, name);
             report.append("\n").append(name).append("  ·  ");
-            if (!f.isFile()) report.append("missing");
-            else if (f.length() == 0) report.append("empty");
-            else if (!f.canRead()) report.append("unreadable");
-            else {
-                String issue = name.endsWith(".dll") ? imageProblem(f, true) : null;
-                if (issue != null) report.append(issue);
-                else report.append(f.length()).append(" bytes");
-            }
+            String issue = name.endsWith(".dll") ? dllIssue(f) : executableStatus(f);
+            if (issue == null || "present".equals(issue)) report.append(f.length()).append(" bytes");
+            else report.append(issue);
         }
         return report.toString();
     }
@@ -583,10 +595,7 @@ public final class SteamLibrary {
         File exe = client(drive);
         if (exe == null) return "Steam executable missing.";
         File ui = child(exe.getParentFile(), "steamui.dll");
-        if (ui.isFile() && ui.length() > 0 && !ui.canRead()) return "steamui.dll is unreadable.";
-        if (!readable(ui))
-            return "steamui.dll is missing or empty. Run Steam setup again in the same folder.";
-        String issue = imageProblem(ui, true);
+        String issue = dllIssue(ui);
         if (issue != null) return "steamui.dll failed file checks: " + issue + ". Let Steam finish updating or rerun setup in the same folder.";
         return "steamui.dll is present (" + ui.length() + " bytes). If it fails to load, check Wine DLL diagnostics.";
     }

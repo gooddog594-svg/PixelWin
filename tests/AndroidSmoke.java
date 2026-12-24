@@ -146,6 +146,10 @@ public class AndroidSmoke {
         SteamLibrary.chooseClient(root, "C:/My Games/Valve");
         check(SteamLibrary.savedIssue(root).isEmpty(), "saved setting unreadable");
         check(SteamLibrary.startupHold(root, false) == null, "healthy client blocked");
+        Files.write(custom.resolve("SteamUI.dll"),new byte[0]);
+        check(SteamLibrary.location(root).contains("Check steamui.dll · empty")
+                && SteamLibrary.startupHold(root,false)!=null,"empty UI file was not identified");
+        Files.write(custom.resolve("SteamUI.dll"),dll);
         SteamLibrary.SteamLaunch launch = SteamLibrary.launch(root, "game:10");
         check(launch.directory.equals(custom.toFile()), "working directory");
         check(launch.command.endsWith("Steam.exe -applaunch 10"), "game command");

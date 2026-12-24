@@ -106,6 +106,8 @@ public class SteamTest {
         if(SteamLibrary.startupHold(drive.toFile(),false)==null)throw new AssertionError("absent client");
         Files.createFile(steam.resolve("Steam.exe"));
         String absent=SteamLibrary.fileReport(drive.toFile());
+        if(!SteamLibrary.location(drive.toFile()).contains("C:\\Program Files\\Steam\\steam.exe · empty"))
+            throw new AssertionError("launcher did not name empty client");
         if(!absent.contains("C:\\Program Files\\Steam\\steam.exe — empty") || !absent.contains("C:\\Steam\\steam.exe — missing"))
             throw new AssertionError(absent);
         String hint=SteamLibrary.diagnosticHint("err:module:import_dll Library ABC.dll (which is needed by /private/example) not found");
@@ -266,8 +268,22 @@ public class SteamTest {
            || SteamLibrary.safeMode("game:20 -bad",false,true) || SteamLibrary.safeMode(null,false,true)
            || !SteamLibrary.safeMode("steam",true,false))
             throw new AssertionError("safe-mode preference scope");
-        if(!SteamLibrary.clientStatus(drive.toFile()).contains("missing or empty"))throw new AssertionError("missing UI");
+        if(!SteamLibrary.clientStatus(drive.toFile()).contains("steamui.dll failed file checks: missing"))throw new AssertionError("missing UI");
         if(SteamLibrary.hasUI(drive.toFile()))throw new AssertionError("missing UI");
+        Path linkedDll=steam.resolve("SteamUI.dll");
+        Path validLibrary=Files.write(steam.resolve("other.dll"),library(false));
+        Files.createSymbolicLink(linkedDll,validLibrary);
+        if(SteamLibrary.hasUI(drive.toFile()) || SteamLibrary.startupHold(drive.toFile(),false)==null
+                || !SteamLibrary.fileReport(drive.toFile()).contains("steamui.dll  ·  symbolic link skipped")
+                || !SteamLibrary.searchClients(drive.toFile()).uiIssues.containsValue("symbolic link skipped")
+                || !SteamLibrary.location(drive.toFile()).contains("Check steamui.dll · symbolic link skipped"))
+            throw new AssertionError("linked DLL counted as healthy");
+        Files.delete(linkedDll);
+        Files.delete(validLibrary);
+        Files.createDirectory(linkedDll);
+        if(!SteamLibrary.location(drive.toFile()).contains("Check steamui.dll · not a file"))
+            throw new AssertionError("DLL directory mislabeled");
+        Files.delete(linkedDll);
         Files.createFile(steam.resolve("SteamUI.dll"));
         if(SteamLibrary.hasUI(drive.toFile()))throw new AssertionError("empty UI");
         if(!SteamLibrary.fileReport(drive.toFile()).contains("steamui.dll  ·  empty"))throw new AssertionError("empty UI report");
