@@ -89,9 +89,9 @@ public class TransferTest {
     public static void main(String[] args)throws Exception {
         File dir=Files.createTempDirectory("pwtest").toFile();
         File dst=new File(dir,"output");
-        File steam=Transfer.steamCache(dir);
-        if(!steam.getName().equals("steam-7d365453.exe"))throw new AssertionError();
-        File saved=new File(steam+".partial");
+        File steamFile=Transfer.steamCache(dir);
+        if(!steamFile.getName().equals("steam-7d365453.exe"))throw new AssertionError();
+        File saved=new File(steamFile+".partial");
         if(!Transfer.steamProgress(dir).isEmpty())throw new AssertionError();
         try(RandomAccessFile file=new RandomAccessFile(saved,"rw")){
             if(!Transfer.steamProgress(dir).isEmpty())throw new AssertionError();
@@ -103,8 +103,8 @@ public class TransferTest {
             if(!Transfer.steamProgress(dir).isEmpty())throw new AssertionError();
             file.setLength(1);
         }
-        Files.move(saved.toPath(),steam.toPath());
-        Files.createSymbolicLink(saved.toPath(),steam.toPath());
+        Files.move(saved.toPath(),steamFile.toPath());
+        Files.createSymbolicLink(saved.toPath(),steamFile.toPath());
         if(!Transfer.steamProgress(dir).isEmpty())throw new AssertionError();
         Files.delete(saved.toPath());
         resumeTests(dst);
