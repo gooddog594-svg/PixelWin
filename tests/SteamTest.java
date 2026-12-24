@@ -136,8 +136,8 @@ public class SteamTest {
         Path packages=Files.createDirectories(steam.resolve("Package"));
         Files.writeString(packages.resolve("personal-account"),"abc");
         Files.createSymbolicLink(packages.resolve("linked"),updater);
-        String summary=SteamLibrary.packageSummary(drive.toFile());
-        if(!summary.contains("1 file · under 1 MB") || summary.contains("personal"))throw new AssertionError(summary);
+        String packageStats=SteamLibrary.packageSummary(drive.toFile());
+        if(!packageStats.contains("1 file · under 1 MB") || packageStats.contains("personal"))throw new AssertionError(packageStats);
         Files.delete(packages.resolve("linked"));
         Files.delete(packages.resolve("personal-account"));
         Files.delete(packages);
