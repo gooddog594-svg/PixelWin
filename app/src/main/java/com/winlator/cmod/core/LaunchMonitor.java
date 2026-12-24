@@ -67,6 +67,7 @@ public final class LaunchMonitor {
     }
 
     private static final class FailureHint {
+        private final SteamLibrary.FileHints hints = new SteamLibrary.FileHints();
         private final Evidence evidence;
         FailureHint(Evidence evidence) { this.evidence = evidence; }
         volatile String message = "";
@@ -74,11 +75,9 @@ public final class LaunchMonitor {
 
         void accept(String line) {
             if (!enabled) return;
-            String summary = SteamLibrary.launchFileHint(line);
-            if (!summary.isEmpty() && (message.isEmpty() || summary.startsWith("Missing native")
-                    || summary.contains("• Missing "))) {
-                message = summary;
-                if (evidence != null) evidence.summary = summary;
+            if (hints.accept(line)) {
+                message = hints.summary();
+                if (evidence != null) evidence.summary = message;
             }
         }
     }

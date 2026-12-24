@@ -373,9 +373,27 @@ public final class SteamLibrary {
         return MODULE_NAME.matcher(name).matches() ? name : "";
     }
 
-    private static String fileErrors(String log) {
-        Map<String,String> errors = new LinkedHashMap<>();
-        for (String line : log.split("\\r?\\n")) {
+    // One collector per launch. Keep only fixed descriptions and validated basenames.
+    static final class FileHints {
+        private final Map<String,String> errors = new LinkedHashMap<>();
+        private String nativeError = "";
+        private boolean steamUI;
+        private boolean diskFull;
+
+        boolean accept(String line) {
+            String lower=line.toLowerCase(Locale.ROOT);
+            if(lower.contains("no space left on device") || lower.contains("disk full")) {
+                diskFull=true;
+                return true;
+            }
+            Matcher link = LINK_ERROR.matcher(line);
+            if (link.find()) {
+                nativeError="Missing native library · " + link.group(1)
+                    + "\nRun Check startup files and verify the runtime archive.";
+                return true;
+            }
+            boolean uiFailure=lower.contains("failed to load steamui.dll") || lower.contains("could not load steamui.dll");
+            if(uiFailure)steamUI=true;
             Matcher missing = MISSING_DLL.matcher(line);
             String item;
             if (missing.find()) {
@@ -387,7 +405,7 @@ public final class SteamLibrary {
                     open = IMPORT_ERROR.matcher(line);
                     if (!open.find()) {
                         open = LOAD_ERROR.matcher(line);
-                        if (!open.find()) continue;
+                        if (!open.find()) return uiFailure;
                     }
                 }
                 String name = moduleName(open.group(1));
@@ -405,12 +423,20 @@ public final class SteamLibrary {
             errors.remove(key);
             errors.put(key, item);
             if (errors.size() > 5) errors.remove(errors.keySet().iterator().next());
+            return true;
         }
-        if (errors.isEmpty()) return "";
-        List<String> latest = new ArrayList<>(errors.values());
-        Collections.reverse(latest);
-        return "Recent Wine file errors\n• " + String.join("\n• ", latest)
-            + "\n\nCheck the affected program’s folder. If files are missing, back up saves before running its original installer again.";
+
+        String summary() {
+            if(diskFull)return "Storage may be full. Free space on the phone and retry the update.";
+            if(!nativeError.isEmpty())return nativeError;
+            if(errors.isEmpty())return steamUI
+                ? "Steam reported that steamui.dll could not load. Check Steam troubleshooting for its location and file status. A dependency may be missing."
+                : "";
+            List<String> latest = new ArrayList<>(errors.values());
+            Collections.reverse(latest);
+            return "Recent Wine file errors\n• " + String.join("\n• ", latest)
+                + "\n\nCheck the affected program’s folder. If files are missing, back up saves before running its original installer again.";
+        }
     }
     // Keep raw updater output local. Only return fixed messages and the file timestamp.
     public static String packageSummary(File drive) {
@@ -496,21 +522,16 @@ public final class SteamLibrary {
 
     // Only fixed labels and validated basenames may enter the saved launch warning.
     public static String launchFileHint(String log) {
-        Matcher link = LINK_ERROR.matcher(log);
-        if (link.find()) return "Missing native library · " + link.group(1)
-                + "\nRun Check startup files and verify the runtime archive.";
-        return fileErrors(log);
+        FileHints hints=new FileHints();
+        for(String line:log.split("[\\r\\n]+"))hints.accept(line);
+        return hints.summary();
     }
 
     public static String diagnosticHint(String log) {
         if (log == null || log.trim().isEmpty()) return "No output captured. Run a diagnostic launch first.";
         String lower = log.toLowerCase(Locale.ROOT);
-        if (lower.contains("no space left on device") || lower.contains("disk full"))
-            return "Storage may be full. Free space on the phone and retry the update.";
         String files = launchFileHint(log);
         if (!files.isEmpty()) return files;
-        if (lower.contains("failed to load steamui.dll") || lower.contains("could not load steamui.dll"))
-            return "Steam reported a UI loading error. Check the DLL status in Steam troubleshooting. A present file can still have missing dependencies.";
         if (lower.contains("err:module:import_dll") || lower.contains("status c0000135"))
             return "Wine reported a library loading error. Check the module lines in the log for the affected program.";
         if (lower.contains("err:vulkan:") || lower.contains("vk_error_initialization_failed"))

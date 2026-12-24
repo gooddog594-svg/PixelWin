@@ -109,6 +109,17 @@ public class AndroidSmoke {
         String previous="00000000-0000-0000-0000-000000000000"+stage.substring(36);
         check(com.winlator.cmod.core.StartupAttempt.interrupted(previous).report().contains("Preparing graphics drivers"),
                 "interrupted launch stage");
+        com.winlator.cmod.core.LaunchMonitor.Evidence evidence=new com.winlator.cmod.core.LaunchMonitor.Evidence();
+        Process quietExit=com.winlator.cmod.core.LaunchMonitor.start(new ProcessBuilder(
+                "/system/bin/sh","-c","echo 'err:module:import_dll Library dependency.dll (which is needed by C:/private/Steam.exe) not found' >&2; "
+                    +"echo 'wine: could not load kernel32.dll, status c0000135' >&2; exit 0"),
+                warnings::add,null,evidence);
+        check(quietExit.waitFor(10,java.util.concurrent.TimeUnit.SECONDS) && quietExit.exitValue()==0,"clean process exit");
+        long limit=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        while(!evidence.summary().contains("kernel32.dll") && System.nanoTime()<limit)Thread.sleep(20);
+        check(evidence.summary().contains("dependency.dll") && evidence.summary().contains("kernel32.dll")
+                && !evidence.summary().contains("private") && warnings.isEmpty(),"deferred Wine warning");
+        System.out.println("Android clean exit retained both DLL hints without immediate warning");
         File cacheDir=new File(args[0]);
         File savedDownload=new File(Transfer.steamCache(cacheDir)+".partial");
         try(java.io.RandomAccessFile download=new java.io.RandomAccessFile(savedDownload,"rw")){

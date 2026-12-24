@@ -1,4 +1,4 @@
-# PixelWin 0.1.66-dev · experimental ARM64 build
+# PixelWin 0.1.67-dev · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. The launcher is tested on an Android 17 emulator without ARM guest libraries. A physical Pixel 8a, Wine, Steam sign-in and game launches still need device testing. Do not rely on the preview for important files or Steam credentials.
 
@@ -58,7 +58,7 @@ If Steam setup finishes preparing while PixelWin is in the background, tap **Res
 
 After an interrupted installer download, use **Resume Steam download**. Saved progress is shared across environments and may disappear if Android clears the app cache. PixelWin checks the installer before running it, even when the full download is already saved.
 
-**Use a saved SteamSetup.exe** checks a local installer against the same pinned Valve hash as the download before replacing the installer. Steam still needs internet for updates. After a diagnostic launch, **View last Wine debug log** summarises common errors locally. Hints may refer to other programs in the session. Choose **Show log** to inspect the last 64 KiB.
+**Use a saved SteamSetup.exe** checks a local installer against the same pinned Valve hash as the download before replacing the installer. Steam still needs internet for updates. If no window opens, PixelWin can show up to five recent Wine file errors from the first minute. Check the listed filenames before reinstalling anything. After a diagnostic launch, **View last Wine debug log** summarises common errors locally. Hints may refer to other programs in the session. Choose **Show log** to inspect the last 64 KiB.
 
 ## Quick graphics presets
 

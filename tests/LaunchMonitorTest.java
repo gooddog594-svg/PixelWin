@@ -21,11 +21,20 @@ public class LaunchMonitorTest {
             {"wine: error while loading shared libraries: libhost.so: cannot open shared object file","libhost.so"},
             {"err:module:import_dll Library missing.dll (which is needed by C:/private/Steam.exe) not found","missing.dll"},
             {"wine: failed to open \"C:/private/Steam.exe\": c0000034","Steam.exe"},
+            {"Failed to load steamui.dll","steamui.dll"},
+            {"No space left on device","Storage"},
             {"random account private details","code 19"}}){
             LaunchMonitor.start(new ProcessBuilder("sh","-c","printf '%s' \"$1\" >&2; exit 19","sh",sample[0]),messages::add).waitFor();
             String notice=messages.poll(5,TimeUnit.SECONDS);
             if(notice==null || !notice.contains(sample[1]) || notice.contains("private"))throw new AssertionError(sample[1]+" "+notice);
         }
+        String multiple="err:module:import_dll Library steamclient.dll (which is needed by C:/private/Steam.exe) not found\n"
+                +"err:module:import_dll Library gameoverlay.dll (which is needed by C:/private/Steam.exe) not found\r"
+                +"wine: failed to open \"C:/private/Steam.exe\": c0000135";
+        LaunchMonitor.start(new ProcessBuilder("sh","-c","printf '%s' \"$1\" >&2; exit 23","sh",multiple),messages::add).waitFor();
+        String combined=messages.poll(5,TimeUnit.SECONDS);
+        if(combined==null || !combined.contains("steamclient.dll") || !combined.contains("gameoverlay.dll")
+                || !combined.contains("c0000135") || combined.contains("private"))throw new AssertionError(combined);
         var debug=new LinkedBlockingQueue<String>();
         var noisy=LaunchMonitor.start(new ProcessBuilder("sh","-c","head -c 200000 /dev/zero >&2; echo >&2; echo final >&2; exit 9"),
                 messages::add,debug::add);
