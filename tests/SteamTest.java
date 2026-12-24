@@ -127,6 +127,24 @@ public class SteamTest {
         Files.write(damaged,fixture(false));
         Path updater=Files.createDirectories(steam.resolve("Logs")).resolve("Bootstrap_Log.txt");
         Files.writeString(updater,"disk full\nStartup - Updater built today\nprivate-user failed to download\n");
+        long modified=Files.getLastModifiedTime(updater).toMillis();
+        String older=SteamLibrary.updateReport(drive.toFile(),modified+10000);
+        if(!older.contains("predates") || !older.contains("Earlier result") || older.contains("private-user"))
+            throw new AssertionError(older);
+        if(SteamLibrary.updateReport(drive.toFile(),modified+500).contains("predates"))
+            throw new AssertionError("timestamp precision");
+        Path packages=Files.createDirectories(steam.resolve("Package"));
+        Files.writeString(packages.resolve("personal-account"),"abc");
+        Files.createSymbolicLink(packages.resolve("linked"),updater);
+        String summary=SteamLibrary.packageSummary(drive.toFile());
+        if(!summary.contains("1 file · under 1 MB") || summary.contains("personal"))throw new AssertionError(summary);
+        Files.delete(packages.resolve("linked"));
+        Files.delete(packages.resolve("personal-account"));
+        Files.delete(packages);
+        Files.createSymbolicLink(packages,updater.getParent());
+        if(!SteamLibrary.packageSummary(drive.toFile()).contains("skipped"))throw new AssertionError("linked packages");
+        Files.delete(packages);
+        System.out.println("Updater timing, package counts, symlink and privacy checks passed");
         String update=SteamLibrary.updateReport(drive.toFile());
         if(!update.contains("download error") || update.contains("private-user"))throw new AssertionError(update);
         Files.writeString(updater,"Verification complete\n",StandardOpenOption.APPEND);

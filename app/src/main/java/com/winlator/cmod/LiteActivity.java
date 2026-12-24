@@ -368,7 +368,9 @@ public final class LiteActivity extends AppCompatActivity {
                 action("Steam troubleshooting",false,()->{
                     File rootC=drive("");
                     String[] report=new String[1];
-                    task(()->report[0]=SteamLibrary.updateReport(rootC)+"\n\n"+SteamLibrary.fileReport(rootC)
+                    long attempt=getSharedPreferences("startup",0).getLong("steamAttempt:"+lite.id,0);
+                    task(()->report[0]=SteamLibrary.updateReport(rootC,attempt)+"\n"+SteamLibrary.packageSummary(rootC)
+                        +"\n\n"+SteamLibrary.fileReport(rootC)
                         +"\nFree storage  ·  "+rootC.getUsableSpace()/1000000+" MB\n\n"
                         +com.winlator.cmod.core.SteamLibrary.clientStatus(rootC),()->{
                         status.setText("Steam file check complete");
@@ -791,6 +793,8 @@ public final class LiteActivity extends AppCompatActivity {
         startSession(target,diagnostics,safeMode,selectedClient);
     }
     private void startSession(String target,boolean diagnostics,boolean safeMode,File selectedClient){
+        if(SteamLibrary.steamSession(target))
+            getSharedPreferences("startup",0).edit().putLong("steamAttempt:"+lite.id,System.currentTimeMillis()).apply();
         startActivity(new Intent(this,XServerDisplayActivity.class).putExtra("container_id",lite.id).putExtra("pixelwin",target).putExtra("steam_diagnostics",diagnostics).putExtra("steam_safe_mode",safeMode)
             .putExtra("expected_steam_client",selectedClient==null?null:selectedClient.getAbsolutePath()));
     }

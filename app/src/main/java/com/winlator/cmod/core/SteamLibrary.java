@@ -413,7 +413,40 @@ public final class SteamLibrary {
             + "\n\nCheck the affected program’s folder. If files are missing, back up saves before running its original installer again.";
     }
     // Keep raw updater output local. Only return fixed messages and the file timestamp.
+    public static String packageSummary(File drive) {
+        File exe=client(drive);
+        if(exe==null)return "";
+        File folder=child(exe.getParentFile(),"package");
+        if(Files.isSymbolicLink(folder.toPath()))return "Update package folder linked · skipped";
+        if(!folder.exists())return "No update package folder found.";
+        int files=0, entries=0;
+        long total=0;
+        boolean limited=false;
+        try(java.nio.file.DirectoryStream<java.nio.file.Path> items=Files.newDirectoryStream(folder.toPath())){
+            for(java.nio.file.Path item:items){
+                if(++entries>4096){limited=true;break;}
+                java.nio.file.attribute.BasicFileAttributes info;
+                try{
+                    info=Files.readAttributes(item,java.nio.file.attribute.BasicFileAttributes.class,
+                        java.nio.file.LinkOption.NOFOLLOW_LINKS);
+                }catch(IOException moved){limited=true;continue;}
+                if(!info.isRegularFile())continue;
+                files++;
+                total+=info.size();
+            }
+        }catch(IOException | java.nio.file.DirectoryIteratorException | SecurityException e){
+            return "Could not read the Steam update package folder.";
+        }
+        String size=total>0 && total<1000000?"under 1 MB":(total/1000000)+" MB";
+        return "Update packages · "+files+(files==1?" file":" files")+" · "+size
+            +(limited?" (partial count)":"");
+    }
+
     public static String updateReport(File drive) {
+        return updateReport(drive,0);
+    }
+
+    public static String updateReport(File drive, long lastAttempt) {
         File exe = client(drive);
         if (exe == null) return "";
         File logs = child(exe.getParentFile(), "logs");
@@ -445,8 +478,12 @@ public final class SteamLibrary {
                 else continue;
                 break;
             }
-            return "Steam update log · " + java.text.DateFormat.getDateTimeInstance().format(new Date(log.lastModified()))
-                + "\nLast recognised result · " + hint;
+            long modified=log.lastModified();
+            String stamp="Steam update log · "+java.text.DateFormat.getDateTimeInstance().format(new Date(modified));
+            if(modified>0 && lastAttempt>0 && modified<lastAttempt-2000)
+                return stamp+"\nThis log predates the latest Steam launch attempt in this environment."
+                    +" Check Last startup warning for the current problem.\nEarlier result · "+hint;
+            return stamp+"\nLast recognised result · "+hint;
         } catch (IOException | SecurityException unavailable) {
             return "Could not read Steam’s logs\\bootstrap_log.txt.";
         }

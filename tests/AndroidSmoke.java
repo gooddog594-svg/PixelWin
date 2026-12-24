@@ -114,6 +114,10 @@ public class AndroidSmoke {
         Files.createDirectories(drive.resolve("Steam"));
         Files.write(drive.resolve("Steam/steam.exe"), fixture(true));
         Files.write(drive.resolve("Steam/steamui.dll"), dll);
+        Path packages=Files.createDirectories(custom.resolve("Package"));
+        Files.write(packages.resolve("private"),new byte[]{1,2,3});
+        String stats=SteamLibrary.packageSummary(root);
+        check(stats.contains("1 file · under 1 MB") && !stats.contains("private"),"updater count");
         Path apps=Files.createDirectories(custom.resolve("SteamApps"));
         Files.createDirectories(apps.resolve("Common/Testing"));
         Files.write(apps.resolve("AppManifest_10.ACF"),
