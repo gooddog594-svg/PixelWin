@@ -33,5 +33,5 @@ jobs:
         env:
           JAVA_TOOL_OPTIONS: -Duser.language=${{ matrix.locale }} -Dfile.encoding=UTF-8
           PW_CYCLES: 760
-          PW_PAUSE_MS: 2000
+          PW_PAUSE_MS: 1600
         run: bash tests/host.sh

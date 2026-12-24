@@ -13,9 +13,12 @@ public class SteamRecoverySoak {
         if(args.length==5 && args[0].equals("child")){
             StartupAttempt attempt=new StartupAttempt("game:"+args[1],"0.1.64-dev",true);
             StartupAttempt.Step stage=StartupAttempt.Step.valueOf(args[2]);
-            Files.writeString(Path.of(args[3]),attempt.encode(stage));
+            Path destination=Path.of(args[3]);
+            Path temp=destination.resolveSibling("next");
+            Files.writeString(temp,attempt.encode(stage));
             System.err.print("err:module:import_dll Library ");
             System.err.flush();
+            Files.move(temp,destination,StandardCopyOption.ATOMIC_MOVE);
             Thread.sleep(Integer.parseInt(args[4]));
             System.err.println("library"+args[1]+".dll (which is needed by C:/private/Steam.exe) not found");
             System.exit(7);
@@ -33,6 +36,7 @@ public class SteamRecoverySoak {
             var mappings=List.<String[]>of(new String[]{"D",share.toString()});
             var report=new SteamLibrary.LibraryReport();
             Random random=new Random(4381);
+            long maxStartMs=0,maxExitMs=0;
             for(int cycle=1;cycle<=cycles;cycle++){
                 Path home=root.resolve("xuser-"+(cycle%3+1));
                 Path c=home.resolve(".wine/drive_c");
@@ -62,11 +66,24 @@ public class SteamRecoverySoak {
                     String module="library"+id+".dll";
                     Path checkpoint=home.resolve("checkpoint");
                     StartupAttempt.Step step=StartupAttempt.Step.values()[cycle%StartupAttempt.Step.values().length];
+                    long before=System.nanoTime();
                     Process child=com.winlator.cmod.core.LaunchMonitor.start(new ProcessBuilder(
                         Path.of(System.getProperty("java.home"),"bin","java").toString(),"-Xmx32m","-cp",
                         System.getProperty("java.class.path"),"SteamRecoverySoak","child",id,
-                        step.name(),checkpoint.toString(),Integer.toString(pause)),warnings::add);
-                    check(child.waitFor(pause+5000L,java.util.concurrent.TimeUnit.MILLISECONDS),cycle,"pipe stalled");
+                        step.name(),checkpoint.toString(),Integer.toString(pause)).redirectOutput(ProcessBuilder.Redirect.DISCARD),warnings::add);
+                    try {
+                        while (!Files.exists(checkpoint) && child.isAlive() && System.nanoTime()-before<30000000000L)
+                            Thread.sleep(10);
+                        check(Files.exists(checkpoint),cycle,"child did not publish its checkpoint");
+                        long ready=System.nanoTime();
+                        maxStartMs=Math.max(maxStartMs,(ready-before)/1000000);
+                        check(child.waitFor(pause+5000L,java.util.concurrent.TimeUnit.MILLISECONDS),cycle,
+                                "child exit timed out after publishing the checkpoint");
+                        maxExitMs=Math.max(maxExitMs,(System.nanoTime()-ready)/1000000);
+                        check(child.exitValue()==7,cycle,"unexpected child exit "+child.exitValue());
+                    } finally {
+                        if(child.isAlive())child.destroyForcibly().waitFor();
+                    }
                     StartupAttempt recovered=StartupAttempt.interrupted(Files.readString(checkpoint));
                     check(recovered!=null && recovered.step==step && recovered.target.equals("game:"+id)
                             && recovered.diagnostics,cycle,"cross-process checkpoint");
@@ -90,7 +107,7 @@ public class SteamRecoverySoak {
                 check(Files.readString(title.resolve("save.dat")).equals("kept"),cycle,"save data");
                 Files.delete(manifest);
                 if(cycle%100==0 || cycle==cycles)
-                    System.out.println("Passed "+cycle+" cycles in "+(System.nanoTime()-start)/1000000000+" s");
+                    System.out.println("Passed "+cycle+" cycles in "+(System.nanoTime()-start)/1000000000+" s; max ready "+maxStartMs+" ms, max exit "+maxExitMs+" ms");
             }
         } finally {
             try(var paths=Files.walk(root)){

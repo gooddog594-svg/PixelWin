@@ -24,7 +24,7 @@ When a selected Steam installation disappears or its selection file becomes unre
 
 ## Interrupted startup
 
-Lite records the current startup step separately for each Windows environment. If Android closes the process before an application window appears, PixelWin can show the last saved step in **Last startup warning** and pauses automatic launch once. This identifies where startup stopped, without claiming which component failed. A regular exit or the first application window clears the pending step.
+Lite records the current startup step separately for each Windows environment. If Android closes the process before an application window appears, PixelWin can show the last saved step in **Last startup warning** and pauses automatic launch once. The time shown records when the last step began, measured from launch. It does not identify the cause. A regular exit or the first application window clears the pending step.
 
 ## Early launch errors
 
@@ -36,7 +36,7 @@ The game list and pinned shortcuts recognise mixed-case manifest filenames. If a
 
 ## Developer checks
 
-The optional **Steam recovery endurance** workflow runs three serial batches in English, Turkish and Japanese JVM locales. Each batch tests 760 disconnects with a two-second offline interval. Allow around 80 minutes for a full run. No Steam account, game files or network drives are used.
+The optional **Steam recovery endurance** workflow runs three serial batches in English, Turkish and Japanese JVM locales. Each batch tests 760 disconnects and uses a fresh child JVM per cycle. The child publishes its startup record before a 1.6-second offline interval. The parent checks the saved stage and delayed error separately from the JVM startup time. Allow around 70 minutes for a full run. No Steam account, game files or network drives are used.
 
 The host suite runs 30 Steam recovery cycles. For an extended check on Linux, run `PW_CYCLES=2880 PW_PAUSE_MS=3000 bash tests/host.sh`. It uses synthetic files, cycles between three Wine homes, disconnects and restores a mapped drive, and checks saved data. The pause is in milliseconds per drive disconnect.
 
