@@ -90,6 +90,12 @@ public class AndroidSmoke {
         check(warning!=null && warning.contains("libguest.so") && warning.contains("code 17")
                 && !warning.contains("private"),"Android native loader warning");
         System.out.println("Android early exit warning with native library and no private path passed");
+        com.winlator.cmod.core.StartupAttempt attempt=new com.winlator.cmod.core.StartupAttempt("steam","0.1.63-dev",true);
+        String stage=attempt.encode(com.winlator.cmod.core.StartupAttempt.Step.GRAPHICS);
+        check(com.winlator.cmod.core.StartupAttempt.interrupted(stage)==null,"live launch");
+        String previous="00000000-0000-0000-0000-000000000000"+stage.substring(36);
+        check(com.winlator.cmod.core.StartupAttempt.interrupted(previous).report().contains("Preparing graphics drivers"),
+                "interrupted launch stage");
         String hint = SteamLibrary.diagnosticHint(
                 "0044:err:module:loader_init Importing dlls for L\"C:\\private\\Steam.exe\" failed, status c0000142");
         check(hint.contains("Steam.exe · DLL initialization failed") && !hint.contains("private"), "Wine summary");

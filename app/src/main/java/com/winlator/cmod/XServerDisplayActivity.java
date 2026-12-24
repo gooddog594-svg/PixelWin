@@ -12,6 +12,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import com.winlator.cmod.core.StartupAttempt;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -215,7 +216,40 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private boolean sessionActive;
     private volatile boolean closingSession;
     private volatile boolean firstFrame;
-    private volatile String startupStep = "Preparing Windows";
+    private volatile String startupStep = StartupAttempt.Step.WINDOWS.label;
+    private StartupAttempt attempt;
+    private String attemptKey;
+
+    private void beginAttempt() {
+        String target=getIntent().getStringExtra("pixelwin");
+        int id=getIntent().getIntExtra("container_id",0);
+        if(target==null || id<=0)return;
+        attempt=new StartupAttempt(target,getString(R.string.pixelwin_version),
+                getIntent().getBooleanExtra("steam_diagnostics",false));
+        attemptKey="attempt:"+id;
+        synchronized(StartupAttempt.class){
+            getSharedPreferences("startup",0).edit().putString(attemptKey,
+                    attempt.encode(StartupAttempt.Step.WINDOWS)).apply();
+        }
+    }
+
+    private void recordStep(StartupAttempt.Step step) {
+        startupStep=step.label;
+        if(attempt==null)return;
+        synchronized(StartupAttempt.class){
+            SharedPreferences prefs=getSharedPreferences("startup",0);
+            if(attempt.owns(prefs.getString(attemptKey,null)))
+                prefs.edit().putString(attemptKey,attempt.encode(step)).apply();
+        }
+    }
+
+    private void finishAttempt() {
+        if(attempt==null)return;
+        synchronized(StartupAttempt.class){
+            SharedPreferences prefs=getSharedPreferences("startup",0);
+            if(attempt.owns(prefs.getString(attemptKey,null)))prefs.edit().remove(attemptKey).apply();
+        }
+    }
     private android.app.AlertDialog startupWarning;
     private final Runnable checkFirstFrame = () -> {
         if (!firstFrame) showStartupWarning("No application window appeared in 90 seconds.\nLast step: " + startupStep, true);
@@ -236,6 +270,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             .putLong("warningTime:" + id, System.currentTimeMillis())
             .putString("warningVersion:" + id, getString(R.string.pixelwin_version))
             .apply();
+        finishAttempt();
     }
 
     private void showStartupWarning(String message, boolean timeout) {
@@ -354,6 +389,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        beginAttempt();
         AppUtils.hideSystemUI(this);
         AppUtils.keepScreenOn(this);
         if (getIntent().hasExtra("pixelwin")) {
@@ -566,7 +602,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         if (getIntent().hasExtra("pixelwin")) {
-            startupStep = "Selecting Windows environment";
+            recordStep(StartupAttempt.Step.SELECT);
             try {
                 WineDrive.activate(container.getRootDir(), ImageFs.USER);
             } catch (IllegalStateException failure) {
@@ -709,6 +745,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     if (!winStarted[0]) {
                         xServerView.getRenderer().setCursorVisible(true);
                         firstFrame = true;
+                        finishAttempt();
                         if ("setup".equals(getIntent().getStringExtra("pixelwin"))) {
                             int setupId = getIntent().getIntExtra("container_id", 0);
                             // Activity.getPreferences uses its local class name as the file name.
@@ -805,18 +842,18 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             Executors.newSingleThreadExecutor().execute(() -> {
 
                 try {
-                    startupStep = "Preparing Wine files";
+                    recordStep(StartupAttempt.Step.FILES);
                     setupWineSystemFiles();
-                    startupStep = "Installing input libraries";
+                    recordStep(StartupAttempt.Step.INPUT);
                     extractArm64ecInputDLLs();
-                    startupStep = "Preparing graphics drivers";
+                    recordStep(StartupAttempt.Step.GRAPHICS);
                     extractGraphicsDriverFiles();
-                    startupStep = "Preparing audio";
+                    recordStep(StartupAttempt.Step.AUDIO);
                     changeWineAudioDriver();
                     if (closingSession || isDestroyed() || isFinishing()) return;
-                    startupStep = "Starting the Windows environment";
+                    recordStep(StartupAttempt.Step.ENVIRONMENT);
                     setupXEnvironment();
-                    startupStep = "Waiting for the first Windows application window";
+                    recordStep(StartupAttempt.Step.WINDOW);
                 } catch (Exception | LinkageError e) {
                     Log.e("PixelWin", "Session startup failed", e);
                     runOnUiThread(() -> {
@@ -1136,6 +1173,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public void exitApp() {
         if (closingSession) return;
         closingSession = true;
+        finishAttempt();
         sessionActive = false;
         stopPlaytime();
         stats.stop();
@@ -1927,9 +1965,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
         // Fail before starting audio, display and network workers if translation files cannot be repaired.
         if (pixelTarget != null && wineInfo.isArm64EC()) {
-            startupStep = "Preparing CPU translation";
+            recordStep(StartupAttempt.Step.CPU);
             bionicLauncher.prepareTranslation();
-            startupStep = "Starting Windows services";
+            recordStep(StartupAttempt.Step.SERVICES);
         }
 
         // Generate fexcore per app settings

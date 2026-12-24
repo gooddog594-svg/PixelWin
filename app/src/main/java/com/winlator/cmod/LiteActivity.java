@@ -12,6 +12,7 @@ import androidx.preference.PreferenceManager;
 import com.winlator.cmod.container.*;
 import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.core.StartupCheck;
+import com.winlator.cmod.core.StartupAttempt;
 import com.winlator.cmod.core.RuntimeRepair;
 import com.winlator.cmod.core.TarCompressorUtils;
 import com.winlator.cmod.core.DefaultVersion;
@@ -96,6 +97,22 @@ public final class LiteActivity extends AppCompatActivity {
             setContentView(scroll);
         }
     }
+    private void recoverInterruptedLaunch(int id){
+        if(id<=0)return;
+        SharedPreferences prefs=getSharedPreferences("startup",0);
+        synchronized(StartupAttempt.class){
+            String key="attempt:"+id;
+            StartupAttempt previous=StartupAttempt.interrupted(prefs.getString(key,null));
+            if(previous==null)return;
+            SharedPreferences.Editor edit=prefs.edit().remove(key).putBoolean("pauseOnce:"+id,true);
+            if(prefs.getLong("warningTime:"+id,0)<previous.started){
+                edit.putString("warning:"+id,previous.report()).putString("retry:"+id,previous.target)
+                    .putLong("warningTime:"+id,previous.started).putString("warningVersion:"+id,previous.version);
+            }
+            edit.apply();
+        }
+    }
+
     private void showLauncher(){
         if(!busy) home();
         if(pendingGame!=null && lite!=null && !busy){
@@ -144,7 +161,7 @@ public final class LiteActivity extends AppCompatActivity {
         AlertDialog.Builder warning=new AlertDialog.Builder(this).setTitle("Last startup warning").setView(scroll)
             .setNegativeButton("Close",null)
             .setNeutralButton("Clear warning",(d,w)->{
-                prefs.edit().remove("retry:"+id).remove("warning:"+id).remove("warningTime:"+id)
+                prefs.edit().remove("pauseOnce:"+id).remove("retry:"+id).remove("warning:"+id).remove("warningTime:"+id)
                     .remove("warningVersion:"+id).apply();
                 home();
             });
@@ -176,8 +193,8 @@ public final class LiteActivity extends AppCompatActivity {
 
     private void startPreferredSession(){
         SharedPreferences startup=getSharedPreferences("startup",0);
-        if(startup.getBoolean("pauseOnce",false)){
-            startup.edit().remove("pauseOnce").apply();
+        if(startup.getBoolean("pauseOnce",false) || startup.getBoolean("pauseOnce:"+lite.id,false)){
+            startup.edit().remove("pauseOnce").remove("pauseOnce:"+lite.id).apply();
             status.setText("Automatic startup paused. Open Last startup warning for details.");
             return;
         }
@@ -284,6 +301,7 @@ public final class LiteActivity extends AppCompatActivity {
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;
         int savedId=getPreferences(0).getInt("lite",-1);
+        recoverInterruptedLaunch(savedId);
         String problem=runtimeProblem();
         if(problem.isEmpty())for(Container c:new ContainerManager(this).getContainers())
             if(c.id==savedId && LiteRecovery.usable(c.getRootDir())){lite=c;break;}
