@@ -89,6 +89,24 @@ public class TransferTest {
     public static void main(String[] args)throws Exception {
         File dir=Files.createTempDirectory("pwtest").toFile();
         File dst=new File(dir,"output");
+        File steam=Transfer.steamCache(dir);
+        if(!steam.getName().equals("steam-7d365453.exe"))throw new AssertionError();
+        File saved=new File(steam+".partial");
+        if(!Transfer.steamProgress(dir).isEmpty())throw new AssertionError();
+        try(RandomAccessFile file=new RandomAccessFile(saved,"rw")){
+            if(!Transfer.steamProgress(dir).isEmpty())throw new AssertionError();
+            file.setLength(Transfer.STEAM_BYTES/2);
+            if(!Transfer.steamProgress(dir).contains("50% saved"))throw new AssertionError();
+            file.setLength(Transfer.STEAM_BYTES);
+            if(!Transfer.steamProgress(dir).contains("verification pending"))throw new AssertionError();
+            file.setLength(Transfer.STEAM_BYTES+1);
+            if(!Transfer.steamProgress(dir).isEmpty())throw new AssertionError();
+            file.setLength(1);
+        }
+        Files.move(saved.toPath(),steam.toPath());
+        Files.createSymbolicLink(saved.toPath(),steam.toPath());
+        if(!Transfer.steamProgress(dir).isEmpty())throw new AssertionError();
+        Files.delete(saved.toPath());
         resumeTests(dst);
         File cache=new File(dir,"installer");
         String digest="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";

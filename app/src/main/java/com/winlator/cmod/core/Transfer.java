@@ -9,6 +9,26 @@ public final class Transfer {
     public static final long STEAM_BYTES=2380800L;
     public static final String STEAM_HASH="7d3654531c32d941b8cae81c4137fc542172bfa9635f169cb392f245a0a12bcb";
 
+    public static File steamCache(File dir) {
+        return new File(dir,"steam-"+STEAM_HASH.substring(0,8)+".exe");
+    }
+
+    // Metadata only on the UI thread. Never use this to authorise a launch.
+    public static String steamProgress(File dir) {
+        File cache=steamCache(dir);
+        File partial=new File(cache.getPath()+".partial");
+        try {
+            if(java.nio.file.Files.isSymbolicLink(partial.toPath()) || !partial.isFile()
+                    || !partial.canRead())return "";
+            long bytes=partial.length();
+            if(bytes<=0 || bytes>STEAM_BYTES)return "";
+            if(bytes==STEAM_BYTES)return "SteamSetup.exe · download saved, verification pending";
+            return "SteamSetup.exe · "+(bytes*100/STEAM_BYTES)+"% saved ("+bytes+" of "+STEAM_BYTES+" bytes)";
+        } catch(SecurityException unavailable) {
+            return "";
+        }
+    }
+
     /** Check the staged copy again on the launch worker. The guest can change C: files. */
     public static String steamInstallerIssue(File file) {
         String name="C:\\SteamSetup.exe";

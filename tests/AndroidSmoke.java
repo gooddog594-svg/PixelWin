@@ -1,4 +1,5 @@
 import com.winlator.cmod.core.SteamLibrary;
+import com.winlator.cmod.core.Transfer;
 import com.winlator.cmod.core.WineDrive;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -108,6 +109,14 @@ public class AndroidSmoke {
         String previous="00000000-0000-0000-0000-000000000000"+stage.substring(36);
         check(com.winlator.cmod.core.StartupAttempt.interrupted(previous).report().contains("Preparing graphics drivers"),
                 "interrupted launch stage");
+        File cacheDir=new File(args[0]);
+        File savedDownload=new File(Transfer.steamCache(cacheDir)+".partial");
+        try(java.io.RandomAccessFile download=new java.io.RandomAccessFile(savedDownload,"rw")){
+            download.setLength(Transfer.STEAM_BYTES/4);
+        }
+        check(Transfer.steamProgress(cacheDir).contains("25% saved"),"interrupted installer not detected");
+        Files.delete(savedDownload.toPath());
+        check(Transfer.steamProgress(cacheDir).isEmpty(),"stale installer progress");
         String hint = SteamLibrary.diagnosticHint(
                 "0044:err:module:loader_init Importing dlls for L\"C:\\private\\Steam.exe\" failed, status c0000142");
         check(hint.contains("Steam.exe · DLL initialization failed") && !hint.contains("private"), "Wine summary");

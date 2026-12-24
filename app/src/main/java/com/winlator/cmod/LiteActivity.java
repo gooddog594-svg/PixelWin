@@ -357,11 +357,14 @@ public final class LiteActivity extends AppCompatActivity {
             action("Search C: for Steam",false,this::searchSteamDrive);
             action("Choose Steam location",false,this::chooseSteamLocation);
             action("Find Steam in other environments",false,this::findSteamEnvironments);
-            action(installed?"Open Steam":"Install Steam from Valve",true,()->{
-                if(installed)launch("steam");
-                else installSteam();
-            });
-            if(getPreferences(0).getBoolean("pendingSetup:"+lite.id,false)){
+            boolean pending=getPreferences(0).getBoolean("pendingSetup:"+lite.id,false);
+            String progress=Transfer.steamProgress(getCacheDir());
+            if(installed)action("Open Steam",true,()->launch("steam"));
+            else if(!pending){
+                if(!progress.isEmpty())row(progress,14,GRAY);
+                action(progress.isEmpty()?"Install Steam from Valve":"Resume Steam download",true,this::installSteam);
+            }
+            if(pending){
                 action("Resume Steam setup",true,this::installSteam);
                 action("Dismiss setup reminder",false,()->{
                     getPreferences(0).edit().remove("pendingSetup:"+lite.id).apply();
@@ -568,7 +571,7 @@ public final class LiteActivity extends AppCompatActivity {
     private void installSteam(boolean diagnostics){
         final long size=Transfer.STEAM_BYTES;
         File target=drive("SteamSetup.exe");
-        File cache=new File(getCacheDir(),"steam-7d365453.exe");
+        File cache=Transfer.steamCache(getCacheDir());
         task(()->Transfer.installer(
             new java.net.URL("https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe"),
             cache,target,size,Transfer.STEAM_HASH,
@@ -953,6 +956,8 @@ public final class LiteActivity extends AppCompatActivity {
                     "Changed startup files\n"+changed[0]);
             }
             if(selected>0 && current==null)check+="\nEnvironment #"+selected+" could not be opened. Try Repair PixelWin Lite.";
+            String progress=Transfer.steamProgress(getCacheDir());
+            if(!progress.isEmpty())check+="\n\nShared installer cache\n"+progress;
             report[0]="PixelWin "+getString(R.string.pixelwin_version)+" · Android "+Build.VERSION.RELEASE
                 +"\nFree storage · "+pack.getParentFile().getUsableSpace()/1000000+" MB\n\n"
                 +StartupCheck.archiveStatus(pack,RuntimeStore.SHA)+"\n\n"+check;
