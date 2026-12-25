@@ -137,6 +137,23 @@ public class AndroidSmoke {
         WineDrive.activate(home.toFile(), "xuser");
         WineDrive.ensureC(home.toFile());
         check(Files.isSameFile(home.resolveSibling("xuser/.wine/dosdevices/c:"), drive), "C: mismatch");
+        Path blockedHome=home.resolveSibling("xuser-8");
+        Files.createDirectories(blockedHome.resolve(".wine/drive_c/windows"));
+        Path obstruction=Files.createDirectories(blockedHome.resolve(".wine/dosdevices")).resolve("c:");
+        Files.write(obstruction,new byte[]{7});
+        try {
+            WineDrive.activate(blockedHome.toFile(),"xuser");
+            throw new AssertionError("activated a blocked C:");
+        } catch(IllegalStateException expected) {
+            check(expected.getMessage().contains("dosdevices/c:"),"blocked location not named");
+        }
+        check(Files.isSameFile(home.resolveSibling("xuser"),home)
+                && Files.readAllBytes(obstruction)[0]==7,"failed switch lost previous files");
+        Files.delete(obstruction);
+        WineDrive.activate(blockedHome.toFile(),"xuser");
+        check(Files.isSameFile(obstruction,blockedHome.resolve(".wine/drive_c")),"retry failed to create C:");
+        WineDrive.activate(home.toFile(),"xuser");
+        System.out.println("Android preserved previous home on blocked C: and switched after retry");
         File root = drive.toFile();
         Path custom = Files.createDirectories(drive.resolve("My Games/Valve"));
         Path exe = Files.write(custom.resolve("Steam.exe"), fixture(false));

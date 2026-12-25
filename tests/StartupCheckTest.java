@@ -63,6 +63,12 @@ public class StartupCheckTest {
             contains(damaged,"incomplete executable header");
             if(damaged.contains(root.toString()) || damaged.contains("private name"))throw new AssertionError(damaged);
             Files.delete(exe);
+            Files.writeString(prefix.resolve("dosdevices"),"keep");
+            contains(StartupCheck.inspect(image,env.toFile(),true,false),"C: blocked");
+            Files.delete(prefix.resolve("dosdevices"));
+            Files.createSymbolicLink(prefix.resolve("dosdevices"),Paths.get("drive_c"));
+            contains(StartupCheck.inspect(image,env.toFile(),true,false),"C: blocked");
+            Files.delete(prefix.resolve("dosdevices"));
             Files.createDirectories(prefix.resolve("dosdevices"));
             Files.createSymbolicLink(prefix.resolve("dosdevices/c:"),Paths.get("../drive_c"));
             String installed=StartupCheck.inspect(image,env.toFile(),true,false);

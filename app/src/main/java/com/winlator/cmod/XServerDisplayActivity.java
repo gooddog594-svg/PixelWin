@@ -604,7 +604,14 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
         if (container == null) {
             Log.e("XServerDisplayActivity", "Failed to retrieve container with ID: " + containerId);
-            finish();  // Gracefully exit the activity to avoid crashing
+            if (getIntent().hasExtra("pixelwin")) {
+                recordStep(StartupAttempt.Step.SELECT);
+                String problem="Cannot open Windows environment #"+containerId
+                    +". Return to the launcher and use Check startup files or Find Steam in other environments.";
+                rememberWarning(problem,false);
+                Toast.makeText(this, problem, Toast.LENGTH_LONG).show();
+            }
+            finish();
             return;
         }
 

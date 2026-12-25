@@ -109,6 +109,9 @@ public final class StartupCheck {
     private static String mapping(File prefix, File drive) {
         File link = new File(prefix, "dosdevices/c:");
         try {
+            File devices = link.getParentFile();
+            if (Files.isSymbolicLink(devices.toPath()) || (devices.exists() && !devices.isDirectory()))
+                return "C: blocked. Expected a local folder at .wine/dosdevices. Back up this environment before repair.";
             if (Files.isSymbolicLink(link.toPath())) {
                 if (link.isDirectory() && Files.isSameFile(link.toPath(), drive.toPath())) return "C: linked";
                 return "C: link needs repair on next launch.";

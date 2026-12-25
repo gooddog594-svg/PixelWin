@@ -17,7 +17,22 @@ public class WineDriveTest {
             } catch (IllegalStateException expected) {}
             if (!Files.isSameFile(active, first)) throw new AssertionError("Lost previous selection");
             Files.createDirectories(second.resolve(".wine/drive_c/windows"));
+            Path blocked=Files.createDirectories(second.resolve(".wine/dosdevices")).resolve("c:");
+            Files.writeString(blocked,"keep me");
+            try {
+                WineDrive.activate(second.toFile(),"xuser");
+                throw new AssertionError("activated with a blocked C: drive");
+            } catch (IllegalStateException expected) {
+                if(!expected.getMessage().contains("dosdevices/c:"))throw expected;
+            }
+            if(!Files.isSameFile(active,first) || !Files.readString(blocked).equals("keep me"))
+                throw new AssertionError("failed C: switch changed active home");
+            Files.delete(blocked);
+            Files.createSymbolicLink(blocked,Paths.get("../missing"));
             WineDrive.activate(second.toFile(), "xuser");
+            if(!Files.isSameFile(blocked,second.resolve(".wine/drive_c")))
+                throw new AssertionError("switch did not repair C:");
+            System.out.println("Blocked C: preserved active home and broken C: recovered on switch");
             if (!Files.isSameFile(active, second)) throw new AssertionError("Failed to switch");
             Files.delete(active);
             Files.createDirectory(active);

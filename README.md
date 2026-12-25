@@ -1,4 +1,4 @@
-# PixelWin 0.1.71-dev · experimental ARM64 build
+# PixelWin 0.1.72-dev · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. The launcher is tested on an Android 17 emulator without ARM guest libraries. A physical Pixel 8a, Wine, Steam sign-in and game launches still need device testing. Do not rely on the preview for important files or Steam credentials.
 
@@ -23,6 +23,8 @@ If the server refuses a saved download offset (HTTP 416), PixelWin retries once 
 The startup countdown shows the environment number and Steam path. If a different copy becomes the preferred client during the countdown, PixelWin stays in the launcher. When a selected Steam installation disappears or its selection file becomes unreadable, automatic Steam startup pauses. **Search C: for Steam** checks Steam’s `SteamExe` and `SteamPath` entries in the current Wine user registry before the folder scan. Valid matches are labelled **Wine registry**. Select a trusted folder yourself. A stale entry or a different drive cannot redirect automatic startup. **Use once** keeps your previous selection. To reset it, open **Choose Steam location → Use automatic**.
 
 ## Interrupted startup
+
+Before switching Wine environments, PixelWin checks the destination C: drive. It can repair a broken C: link. If an existing file or directory blocks the link, the previous home stays selected in Wine and the conflicting data stays in place. Back up that environment before making changes.
 
 Lite records the current startup step separately for each Windows environment. If Android closes the process before an application window appears, PixelWin can show the last saved step in **Last startup warning** and pauses automatic launch once. The time shown records when the last step began, measured from launch. It does not identify the cause. A regular exit or the first application window clears the pending step.
 

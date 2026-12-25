@@ -28,6 +28,8 @@ public final class WineDrive {
             if (!Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)
                     || !Files.isDirectory(target.resolve(".wine/drive_c/windows")))
                 throw new IOException("Missing Windows folder in " + target.getFileName());
+            // Wine must be able to reach this drive before we replace the previous home.
+            ensureC(selected);
             if (Files.isSymbolicLink(link) && Files.isDirectory(link) && Files.isSameFile(link, target)) return;
             if (!Files.isSymbolicLink(link) && Files.exists(link, LinkOption.NOFOLLOW_LINKS)) {
                 if (!Files.isDirectory(link, LinkOption.NOFOLLOW_LINKS))
