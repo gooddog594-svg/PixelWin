@@ -45,6 +45,13 @@ public final class StartupAttempt {
         return result.toString();
     }
 
+    public static String sessionReport(int flags,String summary) {
+        String report=windowReport(flags);
+        if(summary==null || summary.isEmpty())return report;
+        return report+"\n\nObserved during startup\n"+summary
+            +"\nThese messages can also come from other programs in this session.";
+    }
+
     public final String token, target, version;
     public final long started, elapsedSeconds;
     private final long origin=System.nanoTime();

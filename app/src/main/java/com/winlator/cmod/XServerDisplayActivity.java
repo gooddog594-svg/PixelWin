@@ -248,6 +248,18 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
     }
 
+    private final Runnable captureSteamHints=this::saveSteamHints;
+    private void saveSteamHints() {
+        if(!observeSteamWindows || bionicLauncher==null)return;
+        String hint=bionicLauncher.startupHint();
+        if(hint.isEmpty())return;
+        synchronized(StartupAttempt.class){
+            SharedPreferences prefs=getSharedPreferences("startup",0);
+            if(attempt.token.equals(prefs.getString("steamOwner:"+steamEnvironment,"")))
+                prefs.edit().putString("steamHints:"+steamEnvironment,hint).apply();
+        }
+    }
+
     private void beginAttempt() {
         String target=getIntent().getStringExtra("pixelwin");
         int id=getIntent().getIntExtra("container_id",0);
@@ -261,7 +273,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             if(com.winlator.cmod.core.SteamLibrary.steamSession(target)){
                 steamEnvironment=id;
                 edit.putString("steamOwner:"+id,attempt.token).putInt("steamWindows:"+id,0)
-                    .putLong("steamAttempt:"+id,attempt.started);
+                    .putLong("steamAttempt:"+id,attempt.started).remove("steamHints:"+id);
                 observeSteamWindows=true;
             }
             edit.apply();
@@ -908,6 +920,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     recordStep(StartupAttempt.Step.ENVIRONMENT);
                     setupXEnvironment();
                     recordStep(StartupAttempt.Step.WINDOW);
+                    if(observeSteamWindows)routeHandler.postDelayed(captureSteamHints,62000);
                 } catch (Exception | LinkageError e) {
                     Log.e("PixelWin", "Session startup failed", e);
                     runOnUiThread(() -> {
@@ -1142,6 +1155,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     @Override
     public void onPause() {
         routeHandler.removeCallbacks(checkFirstFrame);
+        captureSteamHints.run();
         super.onPause();
         preferences.unregisterOnSharedPreferenceChangeListener(gyroPreference);
         pauseSession();
@@ -1205,6 +1219,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     @Override
     protected void onDestroy() {
+        routeHandler.removeCallbacks(captureSteamHints);
+        captureSteamHints.run();
         observeSteamWindows=false;
         routeHandler.removeCallbacks(checkFirstFrame);
         if (startupWarning != null) startupWarning.dismiss();
@@ -1228,6 +1244,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public void exitApp() {
         if (closingSession) return;
         closingSession = true;
+        captureSteamHints.run();
         finishAttempt();
         sessionActive = false;
         stopPlaytime();
@@ -1242,6 +1259,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             if (midiHandler != null) cleanup("MIDI", midiHandler::stop);
             if (environment != null) cleanup("environment", environment::stopEnvironmentComponents);
             cleanup("Wine", ProcessHelper::terminateAllWineProcesses);
+            // restartApplication exits this process immediately. Flush pending startup writes off the UI thread.
+            if(attempt!=null)cleanup("startup history",()->{
+                if(!getSharedPreferences("startup",0).edit().commit())
+                    Log.w("PixelWin","Startup details could not be saved");
+            });
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
                 preloaderDialog.close();

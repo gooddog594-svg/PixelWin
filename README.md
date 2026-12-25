@@ -1,4 +1,4 @@
-# PixelWin 0.1.74-dev · experimental ARM64 build
+# PixelWin 0.1.75-dev · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. The launcher is tested on an Android 17 emulator without ARM guest libraries. A physical Pixel 8a, Wine, Steam sign-in and game launches still need device testing. Do not rely on the preview for important files or Steam credentials.
 
@@ -52,7 +52,7 @@ Open **Installed Steam games** and search by part of a title or app ID. Select a
 
 The game library identifies up to eight damaged Steam installation records by drive and filename. Let Steam finish updating before you rescan. PixelWin leaves the records in place.
 
-Steam troubleshooting records whether a Windows app drew a window and whether PixelWin recognised a Steam client, setup or WebHelper window class in the last Steam session. These are local flags per environment. A generic Wine window can appear before Steam and recognition cannot confirm a successful sign-in. PixelWin does not store window titles for this check.
+Steam troubleshooting records whether a Windows app drew a window and whether PixelWin recognised a Steam client, setup or WebHelper window class in the last Steam session. These are local flags per environment. A generic Wine window can appear before Steam and recognition cannot confirm a successful sign-in. PixelWin does not store window titles for this check. Recognised file hints can remain visible here even if Wine showed a window and exited normally. **Clear last Steam session details** removes this summary. The local Wine log and startup warning are separate.
 
 Steam troubleshooting shows the detected Windows folder, file sizes and available phone storage. Automatic Steam startup pauses for a pending setup or missing or empty UI library. You can still open Steam manually to complete updates. Dismissing a setup reminder leaves the installer and games in place.
 

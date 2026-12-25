@@ -120,6 +120,10 @@ public class AndroidSmoke {
         check(evidence.summary().contains("dependency.dll") && evidence.summary().contains("kernel32.dll")
                 && !evidence.summary().contains("private") && warnings.isEmpty(),"deferred Wine warning");
         System.out.println("Android clean exit retained both DLL hints without immediate warning");
+        String lastSession=com.winlator.cmod.core.StartupAttempt.sessionReport(
+            com.winlator.cmod.core.StartupAttempt.DRAWN,evidence.summary());
+        check(lastSession.contains("dependency.dll") && lastSession.contains("kernel32.dll")
+            && !lastSession.contains("private"),"file hints lost after first frame");
         int helperFlag=com.winlator.cmod.core.StartupAttempt.windowFlag("private\0STEAMWEBHELPER.EXE");
         String observed=com.winlator.cmod.core.StartupAttempt.windowReport(helperFlag|com.winlator.cmod.core.StartupAttempt.DRAWN);
         check(observed.contains("WebHelper") && observed.contains("No Steam client")

@@ -13,6 +13,11 @@ public class StartupAttemptTest {
         String report=StartupAttempt.windowReport(flags);
         if(!report.contains("Steam client window detected") || !report.contains("SteamSetup.exe")
                 || report.contains("private") || report.contains("No Steam client"))throw new AssertionError(report);
+        String issue=com.winlator.cmod.core.SteamLibrary.launchFileHint(
+            "err:module:import_dll Library sample.dll (which is needed by C:/private/Steam.exe) not found");
+        String session=StartupAttempt.sessionReport(StartupAttempt.DRAWN,issue);
+        if(!session.contains("sample.dll") || session.contains("private")
+            || StartupAttempt.sessionReport(0,"").contains("sample.dll"))throw new AssertionError(session);
         System.out.println("Steam window flags distinguish helper, setup, client and generic frames");
         for(String target:new String[]{"desktop","steam","game:42","setup","C:/private/Game.exe","game:42 -bad"}){
             StartupAttempt attempt=new StartupAttempt(target,"0.1.63-dev",true);

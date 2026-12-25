@@ -410,7 +410,8 @@ public final class LiteActivity extends AppCompatActivity {
                     long attempt=history.getLong("steamAttempt:"+lite.id,0);
                     String windows=history.contains("steamWindows:"+lite.id)
                         ? "Last Steam session · "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(attempt))
-                            +"\n"+StartupAttempt.windowReport(history.getInt("steamWindows:"+lite.id,0))+"\n\n":"";
+                            +"\n"+StartupAttempt.sessionReport(history.getInt("steamWindows:"+lite.id,0),
+                                history.getString("steamHints:"+lite.id,""))+"\n\n":"";
 
                     task(()->report[0]=windows+SteamLibrary.updateReport(rootC,attempt)+"\n"+SteamLibrary.packageSummary(rootC)
                         +"\n\n"+SteamLibrary.fileReport(rootC)
@@ -427,6 +428,19 @@ public final class LiteActivity extends AppCompatActivity {
                             (d,w)->launch(installed?"steam":"desktop",true)).show();
                     });
                 });
+                if(getSharedPreferences("startup",0).contains("steamWindows:"+lite.id)){
+                    int sessionId=lite.id;
+                    action("Clear last Steam session details",false,()->new AlertDialog.Builder(this)
+                        .setTitle("Clear session details for #"+sessionId+"?")
+                        .setMessage("Remove the window summary and file hints. This keeps startup warnings, logs, games and Steam files.")
+                        .setNegativeButton("Cancel",null)
+                        .setPositiveButton("Clear",(d,w)->{
+                            getSharedPreferences("startup",0).edit().remove("steamOwner:"+sessionId)
+                                .remove("steamWindows:"+sessionId).remove("steamHints:"+sessionId).apply();
+                            home();
+                            status.setText("Steam session details cleared.");
+                        }).show());
+                }
                 if(installed){
                     action("Steam safe-mode launch",false,()->launch("steam",true,true));
                     row("Safe mode disables Steam's browser sandbox and GPU process, common Wine failure points, and keeps diagnostics on. Use it to test startup, not as the everyday way to browse the store.",14,GRAY);
@@ -845,7 +859,7 @@ public final class LiteActivity extends AppCompatActivity {
     private void startSession(String target,boolean diagnostics,boolean safeMode,File selectedClient){
         if(SteamLibrary.steamSession(target))
             getSharedPreferences("startup",0).edit().putLong("steamAttempt:"+lite.id,System.currentTimeMillis())
-                .remove("steamOwner:"+lite.id).remove("steamWindows:"+lite.id).apply();
+                .remove("steamOwner:"+lite.id).remove("steamWindows:"+lite.id).remove("steamHints:"+lite.id).apply();
         startActivity(new Intent(this,XServerDisplayActivity.class).putExtra("container_id",lite.id).putExtra("pixelwin",target).putExtra("steam_diagnostics",diagnostics).putExtra("steam_safe_mode",safeMode)
             .putExtra("expected_steam_client",selectedClient==null?null:selectedClient.getAbsolutePath()));
     }
