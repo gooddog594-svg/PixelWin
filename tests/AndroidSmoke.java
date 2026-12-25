@@ -191,6 +191,17 @@ public class AndroidSmoke {
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         check(SteamLibrary.hasGame(root,"10") && SteamLibrary.installed(root).containsKey("10"),
                 "Android catalog and shortcut disagreement");
+        Path damaged=apps.resolve("appmanifest_27.acf");
+        Files.write(damaged,"\"appid\" \"27\"\n\"name\" \"Damaged\"\n\"StateFlags\" \"4\"\n\"installdir\" \"bad\0dir\"\n"
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        SteamLibrary.LibraryReport issues=new SteamLibrary.LibraryReport();
+        check(SteamLibrary.catalog(root,java.util.Collections.emptyList(),issues).containsKey("10")
+            && issues.details().contains("appmanifest_27.acf") && !issues.details().contains("bad"),
+            "damaged game interrupted Android scan");
+        Files.delete(damaged);
+        SteamLibrary.catalog(root,java.util.Collections.emptyList(),issues);
+        check(issues.details().isEmpty(),"stale game file warning");
+        System.out.println("Android isolated a damaged manifest and cleared it on rescan");
         SteamLibrary.launch(root,"steam",false,exe.toFile().getAbsolutePath());
         Files.delete(apps.resolve("Common/Testing"));
         check(SteamLibrary.gameIssue(root,"10",java.util.Collections.emptyList()).contains("Common\\Testing"),

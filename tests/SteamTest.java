@@ -224,7 +224,24 @@ public class SteamTest {
         Files.writeString(second,"");
         if(!SteamLibrary.gameIssue(drive.toFile(),"50",mappings).contains("appmanifest_50.acf — empty"))
             throw new AssertionError("empty manifest issue");
+        Files.writeString(second,String.format(sample,"50","4")+"\"installdir\" \"bad\0dir\"\n");
+        Files.writeString(apps.resolve("libraryfolders.vdf"),"\"path\" \"D:/bad\0path\"\n",StandardOpenOption.APPEND);
+        if(!SteamLibrary.catalog(drive.toFile(),mappings,drives).containsKey("10")
+            || !drives.details().contains("appmanifest_50.acf — invalid game folder name")
+            || !SteamLibrary.gameIssue(drive.toFile(),"50",mappings).contains("invalid game folder name"))
+            throw new AssertionError("corrupt folder hid unrelated games "+drives.details());
+        Files.write(second,new byte[]{(byte)0xff,(byte)0xfe});
+        if(!SteamLibrary.gameIssue(drive.toFile(),"50",mappings).contains("unreadable or invalid file"))
+            throw new AssertionError("invalid UTF-8");
+        Files.writeString(second,"\uFEFF"+String.format(sample,"50","4"));
+        if(!SteamLibrary.hasGame(drive.toFile(),"50",mappings))throw new AssertionError("byte order mark");
+        Files.writeString(second,String.format(sample,"50","1"));
+        if(!SteamLibrary.gameIssue(drive.toFile(),"50",mappings).contains("not marked this game installed"))
+            throw new AssertionError("uninstalled game");
+        Files.writeString(second,String.format(sample,"50","-1"));
+        if(SteamLibrary.hasGame(drive.toFile(),"50",mappings))throw new AssertionError("negative state");
         Files.delete(second);
+        System.out.println("Damaged records isolated, invalid states rejected and UTF-8 BOM recognised");
         if(!SteamLibrary.gameIssue(drive.toFile(),"50",mappings).contains("No usable appmanifest_50.acf"))
             throw new AssertionError("absent manifest issue");
         Files.createDirectories(mappedApps.resolve("Common/my game"));

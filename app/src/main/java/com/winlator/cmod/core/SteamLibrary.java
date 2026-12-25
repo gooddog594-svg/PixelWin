@@ -785,12 +785,24 @@ public final class SteamLibrary {
         private final Map<String,String> drives = new HashMap<>();
         private final Set<String> missing = new TreeSet<>();
 
+        private final Map<String,String> damaged = new LinkedHashMap<>();
+        private void manifest(String id,String file,String reason,boolean shortcut) {
+            String message=file+" — "+reason;
+            if(shortcut)manifestIssue=message;
+            else if(!drives.containsKey(id) && damaged.size()<8)damaged.putIfAbsent(id,message);
+        }
+
         private final Map<String,String> absent = new TreeMap<>();
         private final Map<String,String> folders = new TreeMap<>();
         public String details() {
             StringBuilder text = new StringBuilder();
             if (!missing.isEmpty()) text.append("Unavailable libraries · ").append(String.join(", ",missing))
                 .append("\nReconnect the drive or check Steam Storage settings.\n\n");
+            if(!damaged.isEmpty()) {
+                text.append("Steam installation records to check (up to eight)\n");
+                for(String problem:damaged.values())text.append(problem).append("\n");
+                text.append("Let Steam finish updating, then rescan. Keep the original files.\n\n");
+            }
             for (String id : absent.keySet())
                 text.append(absent.get(id)).append(" · App ID ").append(id).append("\n")
                     .append(folders.get(id)).append("\n\n");
@@ -801,6 +813,7 @@ public final class SteamLibrary {
         public String warning() {
             String note = missing.isEmpty() ? "" : "Unavailable Steam libraries · " + String.join(", ",missing)
                 + "\nCheck drive mappings and Steam Storage settings.";
+            if(!damaged.isEmpty())note+=(note.isEmpty()?"":"\n")+"Check "+damaged.values().iterator().next();
             if (absent.isEmpty()) return note;
             return note + (note.isEmpty() ? "" : "\n") + "Game folder unavailable · " + absent.values().iterator().next()
                 + (absent.size()>1 ? " (+" + (absent.size()-1) + " more)" : "") + "\nVerify game files in Steam.";
@@ -810,6 +823,7 @@ public final class SteamLibrary {
     public static Map<String,String> catalog(File drive,Iterable<String[]> mappings,LibraryReport report) {
         report.clientFound = false;
         report.manifestIssue = null;
+        report.damaged.clear();
         report.drives.clear();
         report.missing.clear();
         report.absent.clear();
@@ -849,7 +863,7 @@ public final class SteamLibrary {
                 Matcher match = PATH.matcher(line);
                 if (!match.matches()) continue;
                 String path = match.group(1).replace("\\\\","/").replace('\\','/');
-                if (path.length()<3 || path.length()>512 || !path.startsWith(":/",1) || path.contains("//")) continue;
+                if (path.length()<3 || path.length()>512 || hasControl(path) || !path.startsWith(":/",1) || path.contains("//")) continue;
                 String letter = path.substring(0,1).toUpperCase(Locale.ROOT);
                 if (!letter.matches("[C-Y]")) continue;
                 File mapped = roots.get(letter);
@@ -909,6 +923,11 @@ public final class SteamLibrary {
         return overrides + (overrides.isEmpty() || overrides.endsWith(";") ? "" : ";") + "winemenubuilder.exe=";
     }
 
+    private static boolean hasControl(String value) {
+        for(int i=0;i<value.length();i++)if(Character.isISOControl(value.charAt(i)))return true;
+        return false;
+    }
+
     private static final Pattern MANIFEST = Pattern.compile("appmanifest_[0-9]{1,10}\\.acf", Pattern.CASE_INSENSITIVE);
 
     public static Map<String,String> scan(File folder){
@@ -936,40 +955,63 @@ public final class SteamLibrary {
         }
         for(File f:files){
             if(f==null)continue;
-            if (wanted != null && (f.exists() || Files.isSymbolicLink(f.toPath()))) {
-                String reason = Files.isSymbolicLink(f.toPath()) ? "linked file skipped" :
-                    !f.isFile() || !f.canRead() ? "unreadable" : f.length()==0 ? "empty" :
-                    f.length()>1048576 ? "larger than 1 MiB" : "incomplete or invalid installation record";
-                report.manifestIssue = drive + " · " + f.getName() + " — " + reason;
+            String fileId=wanted!=null?wanted:f.getName().substring("appmanifest_".length(),f.getName().length()-4);
+            String label=drive+" · "+f.getName();
+            if(Files.isSymbolicLink(f.toPath())){
+                if(wanted!=null)report.manifest(fileId,label,"linked file skipped",true);
+                continue;
             }
-            if(Files.isSymbolicLink(f.toPath())||!f.isFile()||f.length()>1048576)continue;
-            try(BufferedReader in=new BufferedReader(new InputStreamReader(new FileInputStream(f),StandardCharsets.UTF_8))){
+            if(!f.exists())continue;
+            String issue=!f.isFile() || !f.canRead() ? "unreadable" : f.length()==0 ? "empty" :
+                f.length()>1048576 ? "larger than 1 MiB" : null;
+            if(issue!=null){
+                report.manifest(fileId,label,issue,wanted!=null);
+                continue;
+            }
+            try(BufferedReader in=new BufferedReader(new InputStreamReader(new FileInputStream(f),StandardCharsets.UTF_8.newDecoder()))){
                 Map<String,String> fields=new HashMap<>();
                 for(String line;(line=in.readLine())!=null;){
+                    if(line.startsWith("\uFEFF"))line=line.substring(1);
                     Matcher m=FIELD.matcher(line);
                     if(m.matches())fields.putIfAbsent(m.group(1).toLowerCase(Locale.ROOT),m.group(2));
                 }
                 String id=fields.get("appid"),name=fields.get("name");
-                if(valid(id)&&name!=null&&name.length()<=160&&f.getName().equalsIgnoreCase("appmanifest_"+id+".acf")
-                    &&(Integer.parseInt(fields.getOrDefault("stateflags","0"))&4)!=0){
-                    String dir=fields.get("installdir");
-                    if(dir!=null){
-                        if(dir.equals(".") || dir.equals("..") || dir.contains("/") || dir.contains("\\") || dir.contains(":"))continue;
-                        File game=Files.isSymbolicLink(common.toPath()) ? new File(common,dir) : child(common,dir);
-                        if(Files.isSymbolicLink(common.toPath()) || Files.isSymbolicLink(game.toPath()) || !game.isDirectory() || !game.canRead()){
-                            if(!report.drives.containsKey(id) && !report.absent.containsKey(id)){
-                                report.absent.put(id,drive+" · "+name);
-                                String relative=root.toPath().relativize(game.toPath()).toString().replace('/', '\\');
-                                report.folders.put(id,drive+"\\"+relative);
-                            }
-                            continue;
-                        }
-                    }
-                    report.absent.remove(id);
-                    report.folders.remove(id);
-                    games.put(id,name);
+                if(!valid(id) || !id.equals(fileId) || name==null || name.length()>160 || hasControl(name)
+                        || !fields.containsKey("stateflags")){
+                    report.manifest(fileId,label,"incomplete or invalid installation record",wanted!=null);
+                    continue;
                 }
-            }catch(IOException|NumberFormatException ignored){}
+                int flags=Integer.parseUnsignedInt(fields.get("stateflags"));
+                if((flags&4)==0) {
+                    if(wanted!=null)report.manifest(fileId,label,"Steam has not marked this game installed",true);
+                    continue;
+                }
+                String dir=fields.get("installdir");
+                if(dir!=null){
+                    if(dir.equals(".") || dir.equals("..") || dir.contains("/") || dir.contains("\\") || dir.contains(":")
+                            || dir.length()>255 || hasControl(dir)){
+                        report.manifest(fileId,label,"invalid game folder name",wanted!=null);
+                        continue;
+                    }
+                    File game=Files.isSymbolicLink(common.toPath()) ? new File(common,dir) : child(common,dir);
+                    if(Files.isSymbolicLink(common.toPath()) || Files.isSymbolicLink(game.toPath()) || !game.isDirectory() || !game.canRead()){
+                        if(!report.drives.containsKey(id) && !report.absent.containsKey(id)){
+                            report.absent.put(id,drive+" · "+name);
+                            String relative=root.toPath().relativize(game.toPath()).toString().replace('/', '\\');
+                            report.folders.put(id,drive+"\\"+relative);
+                        }
+                        continue;
+                    }
+                }
+                report.absent.remove(id);
+                report.folders.remove(id);
+                report.damaged.remove(id);
+                games.put(id,name);
+            }catch(NumberFormatException invalid){
+                report.manifest(fileId,label,"invalid installation state",wanted!=null);
+            }catch(IOException|java.nio.file.InvalidPathException unavailable){
+                report.manifest(fileId,label,"unreadable or invalid file",wanted!=null);
+            }
         }
         return games;
     }

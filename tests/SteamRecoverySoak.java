@@ -110,6 +110,8 @@ public class SteamRecoverySoak {
                 Files.move(offline,share);
                 Files.writeString(manifest,body.substring(0,random.nextInt(12)));
                 check(!SteamLibrary.hasGame(c.toFile(),id,mappings),cycle,"truncated manifest");
+                SteamLibrary.catalog(c.toFile(),mappings,report);
+                check(report.details().contains(manifest.getFileName().toString()),cycle,"truncated record not named");
                 Files.writeString(manifest,body);
                 Files.write(exe,new byte[0]);
                 check(SteamLibrary.startupHold(c.toFile(),false)!=null,cycle,"empty client");
