@@ -42,6 +42,23 @@ public class SteamRecoverySoak {
                 Path home=root.resolve("xuser-"+(cycle%3+1));
                 Path c=home.resolve(".wine/drive_c");
                 Files.createDirectories(c.resolve("windows"));
+                if(cycle>3){
+                    Path previous=root.resolve("xuser").toRealPath();
+                    Path obstruction=home.resolve(".wine/dosdevices/c:");
+                    check(Files.isSymbolicLink(obstruction),cycle,"expected C: link before obstruction");
+                    Files.delete(obstruction);
+                    Files.writeString(obstruction,"preserve");
+                    try{
+                        WineDrive.activate(home.toFile(),"xuser");
+                        throw new AssertionError("switched to blocked drive");
+                    } catch(IllegalStateException expected){
+                        check(expected.getMessage().contains("dosdevices/c:"),cycle,"blocked C: not named");
+                    }
+                    check(Files.isSameFile(previous,root.resolve("xuser"))
+                        && Files.readString(obstruction).equals("preserve"),cycle,"failed switch lost data");
+                    Files.delete(obstruction);
+                    Files.createSymbolicLink(obstruction,Path.of("../missing"));
+                }
                 WineDrive.activate(home.toFile(),"xuser");
                 WineDrive.ensureC(home.toFile());
                 check(Files.isSameFile(root.resolve("xuser/.wine/dosdevices/c:"),c),cycle,"active drive");
@@ -50,6 +67,13 @@ public class SteamRecoverySoak {
                 Files.write(client.resolve("steamui.dll"),SteamTest.library(false));
                 Path index=Files.createDirectories(client.resolve("steamapps")).resolve("libraryfolders.vdf");
                 Files.writeString(index,"\"path\" \"D:/Library\"\n");
+                Path registry=c.resolveSibling("user.reg");
+                String values="[Software\\\\Valve\\\\Steam] 12345\n\"SteamPath\"=\"C:/My Games/Steam\"\n"
+                    +"\"SteamExe\"=\"D:/unavailable/steam.exe\"\n";
+                Files.writeString(registry,values);
+                var found=SteamLibrary.searchClients(c.toFile());
+                check(found.registered.equals(Set.of("C:\\My Games\\Steam\\Steam.exe"))
+                    && Files.readString(registry).equals(values),cycle,"registry selection or modification");
                 String selection=switch(cycle%4){
                     case 0 -> "\"C:\\My Games\\Steam\\Steam.exe\"";
                     case 1 -> "c:/MY GAMES/steam";
