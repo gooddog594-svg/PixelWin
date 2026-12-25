@@ -1104,11 +1104,14 @@ public final class LiteActivity extends AppCompatActivity {
                     .setPositiveButton("Other environments",(d,w)->findSteamEnvironments());
             }else{
                 java.util.ArrayList<String> paths=new java.util.ArrayList<>(result.paths.keySet());
-                paths.sort((a,b)->Boolean.compare(result.paths.get(b),result.paths.get(a)));
+                paths.sort((a,b)->{
+                    int healthy=Boolean.compare(result.paths.get(b),result.paths.get(a));
+                    return healthy!=0?healthy:Boolean.compare(result.registered.contains(b),result.registered.contains(a));
+                });
                 String[] labels=new String[paths.size()];
                 for(int i=0;i<paths.size();i++){
                     String path=paths.get(i);
-                    labels[i]=path+"\n"+(result.paths.get(path)?"steamui.dll passed file checks":"steamui.dll · "+result.uiIssues.get(path));
+                    labels[i]=path+"\n"+(result.registered.contains(path)?"Wine registry · ":"")+(result.paths.get(path)?"steamui.dll passed file checks":"steamui.dll · "+result.uiIssues.get(path));
                 }
                 dialog.setItems(labels,(d,index)->chooseSteamLocation(paths.get(index)))
                     .setPositiveButton("Search details",(d,w)->new AlertDialog.Builder(this)

@@ -143,6 +143,13 @@ public class AndroidSmoke {
         byte[] dll = fixture(false);
         dll[151] = 32;
         Files.write(custom.resolve("SteamUI.dll"), dll);
+        Path regFile=drive.resolveSibling("user.reg");
+        Files.write(regFile,("[Software\\\\Valve\\\\Steam] 1234\n\"SteamPath\"=\"C:/My Games/Valve\"")
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        check(SteamLibrary.searchClients(root).registered.contains("C:\\My Games\\Valve\\Steam.exe")
+            && SteamLibrary.savedPath(root).isEmpty(),"registry discovery changed selection");
+        Files.delete(regFile);
+        System.out.println("Android read the Steam registry location without changing the saved path");
         SteamLibrary.chooseClient(root, "\"C:\\My Games\\Valve\\Steam.exe\"");
         check(SteamLibrary.savedIssue(root).isEmpty(), "saved setting unreadable");
         check(SteamLibrary.startupHold(root, false) == null, "healthy client blocked");

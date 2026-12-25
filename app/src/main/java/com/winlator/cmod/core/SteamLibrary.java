@@ -205,6 +205,8 @@ public final class SteamLibrary {
     public static final class SearchResult {
         public final Map<String,String> uiIssues = new HashMap<>();
         public final Map<String,Boolean> paths = new TreeMap<>();
+        public final Set<String> registered = new LinkedHashSet<>();
+        private boolean staleRegistration;
         public boolean partial;
         private final Set<String> reasons = new LinkedHashSet<>();
         private final List<String> skipped = new ArrayList<>();
@@ -223,6 +225,8 @@ public final class SteamLibrary {
         public String details() {
             StringBuilder text = new StringBuilder("Folders checked: ").append(foldersChecked);
             for (String reason : reasons) text.append("\n").append(reason);
+            if (!registered.isEmpty()) text.append("\nSteam registry matches: ").append(registered.size());
+            if (staleRegistration) text.append("\nA Steam registry location was unavailable or outside this C: drive.");
             if (installers > 0) text.append("\n\nFound SteamSetup.exe. This is the installer, not the Steam client.");
             if (skippedCount > 0) {
                 text.append("\n\nSkipped Steam files: ").append(skippedCount);
@@ -240,6 +244,64 @@ public final class SteamLibrary {
         }
     }
 
+    // Registry values are discovery hints only. Never launch, select or persist one here.
+    private static final Pattern STEAM_REG_VALUE = Pattern.compile(
+        "(?i)^\"(?:SteamExe|SteamPath)\"\\s*=\\s*\"([^\"\\p{Cntrl}]{1,800})\"$");
+
+    private static void registeredClients(File drive, SearchResult result, long start) {
+        if (drive.getParentFile()==null || !"drive_c".equals(drive.getName())) return;
+        java.nio.file.Path registry = new File(drive.getParentFile(), "user.reg").toPath();
+        if (!Files.isRegularFile(registry, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
+        try (InputStream input = Files.newInputStream(registry, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+             Reader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
+            char[] buffer = new char[8192];
+            StringBuilder line = new StringBuilder();
+            boolean inside=false, overflow=false;
+            int remaining=4*1024*1024, values=0;
+            while (remaining>0 && !Thread.currentThread().isInterrupted() && System.nanoTime()-start<5000000000L) {
+                int n=reader.read(buffer,0,Math.min(remaining,buffer.length));
+                if (n<0) { buffer[0]='\n'; n=1; remaining=1; }
+                remaining-=n;
+                for (int i=0;i<n;i++) {
+                    char ch=buffer[i];
+                    if(ch!='\n' && ch!='\r') {
+                        if(line.length()<1024)line.append(ch); else overflow=true;
+                        continue;
+                    }
+                    boolean header=line.length()>0 && line.charAt(0)=='[';
+                    if(header && inside)return;
+                    if(!overflow && (header || inside)) {
+                        String raw=line.toString().trim();
+                        if(header) {
+                            int end=raw.indexOf(']');
+                            inside=end>0 && raw.substring(1,end).replace("\\\\","\\")
+                                .equalsIgnoreCase("Software\\Valve\\Steam");
+                        } else {
+                            Matcher match=STEAM_REG_VALUE.matcher(raw);
+                            if(match.matches()) {
+                                try {
+                                    File exe=resolveCustom(drive,match.group(1).replace("\\\\","\\"));
+                                    String name="C:\\"+drive.toPath().relativize(exe.toPath()).toString().replace('/', '\\');
+                                    if(name.length()>400 || !resolveCustom(drive,name).equals(exe))
+                                        throw new IOException("Unsupported Steam location");
+                                    String issue=dllIssue(child(exe.getParentFile(),"steamui.dll"));
+                                    result.registered.add(name);
+                                    result.paths.put(name,issue==null);
+                                    if(issue!=null)result.uiIssues.put(name,issue);
+                                } catch (IOException invalid) { result.staleRegistration=true; }
+                                if(++values>=4)return;
+                            }
+                        }
+                    }
+                    line.setLength(0);
+                    overflow=false;
+                }
+            }
+        } catch (IOException | SecurityException | UnsupportedOperationException ignored) {
+            // A locked or changing user.reg must not prevent the ordinary folder scan.
+        }
+    }
+
     // Search shallow folders first. Bound work even on drives with large game libraries.
     public static SearchResult searchClients(File drive) {
         SearchResult result = new SearchResult();
@@ -247,6 +309,7 @@ public final class SteamLibrary {
         queue.add(drive);
         int folders = 1, entries = 0;
         long start = System.nanoTime();
+        registeredClients(drive,result,start);
         while (!queue.isEmpty()) {
             File folder = queue.remove();
             try (java.nio.file.DirectoryStream<java.nio.file.Path> files = Files.newDirectoryStream(folder.toPath())) {

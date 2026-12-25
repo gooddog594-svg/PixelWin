@@ -378,6 +378,34 @@ public class SteamTest {
         String details=found.details();
         for(String expected:new String[]{"C:\\empty\\steam.exe — empty","C:\\shortcut\\steam.exe — symbolic link","SteamSetup.exe"})
             if(!details.contains(expected))throw new AssertionError(details);
+        Path registry=drive.getParent().resolve("user.reg");
+        String section="[Software\\\\Valve\\\\Steam] 1771111111\r\n";
+        String registeredPath="C:\\My Games\\Valve\\Steam.exe";
+        String entry="\"SteamExe\"=\"c:\\\\My Games\\\\Valve\\\\Steam.exe\"";
+        String config="[Unrelated]\n\"SteamPath\"=\"C:/Program Files (x86)/Steam\"\n"
+            +"x".repeat(200000)+"\n"+section+"\"SteamPath\"=\"C:/my games/valve\"\n"+entry
+            +"\n[Other]\n\"SteamExe\"=\"C:/Program Files (x86)/Steam/steam.exe\"";
+        Files.writeString(registry,config);
+        var matched=SteamLibrary.searchClients(drive.toFile());
+        if(!matched.registered.equals(java.util.Set.of(registeredPath))
+                || !matched.paths.equals(found.paths) || !config.equals(Files.readString(registry)))
+            throw new AssertionError("registry duplicates or unrelated values "+matched.registered);
+        Files.writeString(registry,section+entry);
+        if(!SteamLibrary.searchClients(drive.toFile()).registered.contains(registeredPath))
+            throw new AssertionError("last registry line");
+        Files.writeString(registry,section+"\"SteamPath\"=\"C:/LinkedValve\"\n\"SteamExe\"=\"D:/private/steam.exe\"");
+        var stale=SteamLibrary.searchClients(drive.toFile());
+        if(!stale.registered.isEmpty() || !stale.details().contains("registry location")
+                || stale.details().contains("private") || !stale.paths.equals(found.paths))
+            throw new AssertionError("bad registry entry changed scan");
+        Path otherRegistry=Files.move(registry,registry.resolveSibling("original.reg"));
+        Files.writeString(otherRegistry,section+entry);
+        Files.createSymbolicLink(registry,otherRegistry);
+        if(!SteamLibrary.searchClients(drive.toFile()).registered.isEmpty())
+            throw new AssertionError("followed linked registry");
+        Files.delete(registry);
+        Files.delete(otherRegistry);
+        System.out.println("Registry scope, duplicate values, links and stale location checks passed");
         var inaccessible=SteamLibrary.searchClients(test.resolve("absent").toFile());
         if(!inaccessible.partial || !inaccessible.details().contains("could not be read"))throw new AssertionError("inaccessible drive");
         Path broken=Files.createDirectories(test.resolve("broken"));
