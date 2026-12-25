@@ -120,6 +120,11 @@ public class AndroidSmoke {
         check(evidence.summary().contains("dependency.dll") && evidence.summary().contains("kernel32.dll")
                 && !evidence.summary().contains("private") && warnings.isEmpty(),"deferred Wine warning");
         System.out.println("Android clean exit retained both DLL hints without immediate warning");
+        int helperFlag=com.winlator.cmod.core.StartupAttempt.windowFlag("private\0STEAMWEBHELPER.EXE");
+        String observed=com.winlator.cmod.core.StartupAttempt.windowReport(helperFlag|com.winlator.cmod.core.StartupAttempt.DRAWN);
+        check(observed.contains("WebHelper") && observed.contains("No Steam client")
+                && !observed.contains("private"),"Steam helper incorrectly counted as client");
+        System.out.println("Android Steam helper and client window classification passed");
         File cacheDir=new File(args[0]);
         File savedDownload=new File(Transfer.steamCache(cacheDir)+".partial");
         try(java.io.RandomAccessFile download=new java.io.RandomAccessFile(savedDownload,"rw")){

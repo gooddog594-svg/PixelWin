@@ -3,6 +3,17 @@ import com.winlator.cmod.core.StartupAttempt.Step;
 
 public class StartupAttemptTest {
     public static void main(String[] args) {
+        int flags=StartupAttempt.windowFlag("SteamWebHelper.exe\0Other");
+        String helper=StartupAttempt.windowReport(flags|StartupAttempt.DRAWN);
+        if(!helper.contains("WebHelper") || !helper.contains("No Steam client") || !helper.contains("drew"))
+            throw new AssertionError(helper);
+        for(String unknown:new String[]{"Steam.exe.bak","My Steam","C:/private/steam.exe",null,"x".repeat(257)})
+            if(StartupAttempt.windowFlag(unknown)!=0)throw new AssertionError("false match");
+        flags|=StartupAttempt.windowFlag("private\0STEAM.EXE\0")|StartupAttempt.windowFlag("steamsetup.exe");
+        String report=StartupAttempt.windowReport(flags);
+        if(!report.contains("Steam client window detected") || !report.contains("SteamSetup.exe")
+                || report.contains("private") || report.contains("No Steam client"))throw new AssertionError(report);
+        System.out.println("Steam window flags distinguish helper, setup, client and generic frames");
         for(String target:new String[]{"desktop","steam","game:42","setup","C:/private/Game.exe","game:42 -bad"}){
             StartupAttempt attempt=new StartupAttempt(target,"0.1.63-dev",true);
             for(Step step:Step.values()){

@@ -406,8 +406,13 @@ public final class LiteActivity extends AppCompatActivity {
                 action("Steam troubleshooting",false,()->{
                     File rootC=drive("");
                     String[] report=new String[1];
-                    long attempt=getSharedPreferences("startup",0).getLong("steamAttempt:"+lite.id,0);
-                    task(()->report[0]=SteamLibrary.updateReport(rootC,attempt)+"\n"+SteamLibrary.packageSummary(rootC)
+                    SharedPreferences history=getSharedPreferences("startup",0);
+                    long attempt=history.getLong("steamAttempt:"+lite.id,0);
+                    String windows=history.contains("steamWindows:"+lite.id)
+                        ? "Last Steam session · "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(attempt))
+                            +"\n"+StartupAttempt.windowReport(history.getInt("steamWindows:"+lite.id,0))+"\n\n":"";
+
+                    task(()->report[0]=windows+SteamLibrary.updateReport(rootC,attempt)+"\n"+SteamLibrary.packageSummary(rootC)
                         +"\n\n"+SteamLibrary.fileReport(rootC)
                         +"\nFree storage  ·  "+rootC.getUsableSpace()/1000000+" MB\n\n"
                         +com.winlator.cmod.core.SteamLibrary.clientStatus(rootC),()->{
@@ -839,7 +844,8 @@ public final class LiteActivity extends AppCompatActivity {
     }
     private void startSession(String target,boolean diagnostics,boolean safeMode,File selectedClient){
         if(SteamLibrary.steamSession(target))
-            getSharedPreferences("startup",0).edit().putLong("steamAttempt:"+lite.id,System.currentTimeMillis()).apply();
+            getSharedPreferences("startup",0).edit().putLong("steamAttempt:"+lite.id,System.currentTimeMillis())
+                .remove("steamOwner:"+lite.id).remove("steamWindows:"+lite.id).apply();
         startActivity(new Intent(this,XServerDisplayActivity.class).putExtra("container_id",lite.id).putExtra("pixelwin",target).putExtra("steam_diagnostics",diagnostics).putExtra("steam_safe_mode",safeMode)
             .putExtra("expected_steam_client",selectedClient==null?null:selectedClient.getAbsolutePath()));
     }

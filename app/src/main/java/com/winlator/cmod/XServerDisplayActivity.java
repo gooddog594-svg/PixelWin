@@ -220,6 +220,34 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private StartupAttempt attempt;
     private String attemptKey;
 
+    private volatile boolean observeSteamWindows;
+    private int steamWindows;
+    private int steamEnvironment;
+
+    private synchronized void recordSteamWindow(int flags) {
+        if (!observeSteamWindows || (steamWindows | flags)==steamWindows) return;
+        synchronized(StartupAttempt.class) {
+            SharedPreferences prefs=getSharedPreferences("startup",0);
+            if(!attempt.token.equals(prefs.getString("steamOwner:"+steamEnvironment,""))) {
+                observeSteamWindows=false;
+                return;
+            }
+            steamWindows|=flags;
+            prefs.edit().putInt("steamWindows:"+steamEnvironment,steamWindows).apply();
+        }
+    }
+
+    private void observeWindowClass(Window window) {
+        if(!observeSteamWindows)return;
+        try {
+            if(!window.isApplicationWindow())return;
+            int flags=StartupAttempt.windowFlag(window.getClassName());
+            if(flags!=0)recordSteamWindow(flags);
+        } catch(RuntimeException unavailable) {
+            // A guest can supply a malformed X property. Diagnostics must not stop rendering.
+        }
+    }
+
     private void beginAttempt() {
         String target=getIntent().getStringExtra("pixelwin");
         int id=getIntent().getIntExtra("container_id",0);
@@ -228,8 +256,15 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 getIntent().getBooleanExtra("steam_diagnostics",false));
         attemptKey="attempt:"+id;
         synchronized(StartupAttempt.class){
-            getSharedPreferences("startup",0).edit().putString(attemptKey,
-                    attempt.encode(StartupAttempt.Step.WINDOWS)).apply();
+            SharedPreferences.Editor edit=getSharedPreferences("startup",0).edit().putString(attemptKey,
+                    attempt.encode(StartupAttempt.Step.WINDOWS));
+            if(com.winlator.cmod.core.SteamLibrary.steamSession(target)){
+                steamEnvironment=id;
+                edit.putString("steamOwner:"+id,attempt.token).putInt("steamWindows:"+id,0)
+                    .putLong("steamAttempt:"+id,attempt.started);
+                observeSteamWindows=true;
+            }
+            edit.apply();
         }
     }
 
@@ -759,6 +794,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     if (!winStarted[0]) {
                         xServerView.getRenderer().setCursorVisible(true);
                         firstFrame = true;
+                        recordSteamWindow(StartupAttempt.DRAWN);
+                        observeWindowClass(window);
                         finishAttempt();
                         if ("setup".equals(getIntent().getStringExtra("pixelwin"))) {
                             int setupId = getIntent().getIntExtra("container_id", 0);
@@ -789,6 +826,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
             @Override
             public void onMapWindow(Window window) {
+                observeWindowClass(window);
 
                 String cpuList = container.getCPUList(true);
 
@@ -808,6 +846,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
             @Override
             public void onModifyWindowProperty(Window window, Property property) {
+                if(observeSteamWindows && property!=null && ("WM_CLASS".equals(property.nameAsString())
+                        || "WM_HINTS".equals(property.nameAsString())))observeWindowClass(window);
                 changeFrameRatingVisibility(window, property);
             }
 
@@ -1165,6 +1205,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     @Override
     protected void onDestroy() {
+        observeSteamWindows=false;
         routeHandler.removeCallbacks(checkFirstFrame);
         if (startupWarning != null) startupWarning.dismiss();
         if (debugDialog != null) {

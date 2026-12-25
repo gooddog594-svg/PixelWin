@@ -22,6 +22,29 @@ public final class StartupAttempt {
         Step(String label) { this.label = label; }
     }
 
+    // A mapped window class is a clue, never proof of login or a working game.
+    public static final int DRAWN=1, CLIENT=2, HELPER=4, SETUP=8;
+    public static int windowFlag(String wmClass) {
+        if(wmClass==null || wmClass.length()>256)return 0;
+        int flags=0;
+        for(String value:wmClass.split("\0")){
+            if("steam.exe".equalsIgnoreCase(value) || "steam".equalsIgnoreCase(value))flags|=CLIENT;
+            else if("steamwebhelper.exe".equalsIgnoreCase(value))flags|=HELPER;
+            else if("steamsetup.exe".equalsIgnoreCase(value))flags|=SETUP;
+        }
+        return flags;
+    }
+
+    public static String windowReport(int flags) {
+        String frame=(flags&DRAWN)==0 ? "No application frame recorded." : "A Windows application drew a window.";
+        StringBuilder result=new StringBuilder(frame);
+        if((flags&SETUP)!=0)result.append("\nSteamSetup.exe window detected.");
+        if((flags&HELPER)!=0)result.append("\nSteam WebHelper window detected.");
+        if((flags&CLIENT)!=0)result.append("\nSteam client window detected. Sign-in status is unknown.");
+        else result.append("\nNo Steam client window identified. Window names can vary. Check the updater result below.");
+        return result.toString();
+    }
+
     public final String token, target, version;
     public final long started, elapsedSeconds;
     private final long origin=System.nanoTime();
