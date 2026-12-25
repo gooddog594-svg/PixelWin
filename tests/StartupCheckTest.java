@@ -48,6 +48,8 @@ public class StartupCheckTest {
             String first=StartupCheck.inspect(image,env.toFile(),true,true);
             contains(first,"first launch");
             contains(first,"No usable client");
+            if(first.contains("SteamSetup.exe is missing")) throw new AssertionError("no setup pending");
+            contains(StartupCheck.inspect(image,env.toFile(),true,true,true),"C:\\SteamSetup.exe is missing");
             if(first.contains("private name") || first.contains(root.toString()))throw new AssertionError(first);
             Path setting=prefix.resolve("drive_c/.pixelwin-steam-path");
             Files.writeString(setting,"C:/Private Folder/steam.exe");

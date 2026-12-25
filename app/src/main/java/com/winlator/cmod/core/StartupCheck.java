@@ -124,6 +124,10 @@ public final class StartupCheck {
     }
 
     public static String inspect(File image, File environment, boolean bundled, boolean firstBoot) {
+        return inspect(image,environment,bundled,firstBoot,false);
+    }
+
+    public static String inspect(File image, File environment, boolean bundled, boolean firstBoot, boolean pendingSetup) {
         StringBuilder out = new StringBuilder();
         if (image.isDirectory()) {
             String issues = runtimeIssues(image);
@@ -158,7 +162,7 @@ public final class StartupCheck {
         }
         out.append("\n\nSteam · ").append(SteamLibrary.clientSummary(drive));
         File installer = new File(drive, "SteamSetup.exe");
-        if (installer.exists() || Files.isSymbolicLink(installer.toPath())) {
+        if (pendingSetup || installer.exists() || Files.isSymbolicLink(installer.toPath())) {
             String issue = Transfer.steamInstallerIssue(installer);
             out.append("\n").append(issue.isEmpty() ? "SteamSetup.exe verified · installer only" : issue);
         }

@@ -1025,15 +1025,23 @@ public final class LiteActivity extends AppCompatActivity {
                 && current.getDXWrapperConfig()!=null
                 && java.util.Arrays.asList(current.getDXWrapperConfig().split(",")).contains("version="+DefaultVersion.DXVK);
             String check=StartupCheck.inspect(image.getRootDir(),current==null?null:current.getRootDir(),
-                bundled,current!=null && current.getExtra("appVersion").isEmpty());
+                bundled,current!=null && current.getExtra("appVersion").isEmpty(),
+                current!=null && getPreferences(0).getBoolean("pendingSetup:"+selected,false));
             if(image.isValid() && image.getVersion()==ImageFsInstaller.LATEST_VERSION && intact(image)){
                 changed[0]=StartupCheck.integrityIssues(image.getRootDir());
                 check+="\n\n"+(changed[0].isEmpty()?"Six startup files verified by SHA-256":
                     "Changed startup files\n"+changed[0]);
             }
             if(selected>0 && current==null)check+="\nEnvironment #"+selected+" could not be opened. Try Repair PixelWin Lite.";
-            String progress=Transfer.steamProgress(getCacheDir());
-            if(!progress.isEmpty())check+="\n\nShared installer cache\n"+progress;
+            if(current!=null){
+                check+="\n\nShared installer cache\n"+Transfer.steamCacheReport(getCacheDir());
+                SharedPreferences history=getSharedPreferences("startup",0);
+                if(LiteRecovery.usable(current.getRootDir()) && history.contains("steamWindows:"+selected)){
+                    File driveC=new File(current.getRootDir(),".wine/drive_c");
+                    check+="\n\nLast Steam session\n"+StartupAttempt.windowReport(history.getInt("steamWindows:"+selected,0))
+                        +"\n"+SteamLibrary.updateReport(driveC,history.getLong("steamAttempt:"+selected,0));
+                }
+            }
             report[0]="PixelWin "+getString(R.string.pixelwin_version)+" · Android "+Build.VERSION.RELEASE
                 +"\nFree storage · "+pack.getParentFile().getUsableSpace()/1000000+" MB\n\n"
                 +StartupCheck.archiveStatus(pack,RuntimeStore.SHA)+"\n\n"+check;
@@ -1057,6 +1065,7 @@ public final class LiteActivity extends AppCompatActivity {
                 });
             if(lite==null)dialog.setPositiveButton("Lite setup",(d,w)->setupOptions());
             else if(!changed[0].isEmpty())dialog.setPositiveButton("Repair files",(d,w)->confirmStartupRepair(changed[0]));
+            else if(lite.id==selected && !steamInstalled())dialog.setPositiveButton("Search C:",(d,w)->searchSteamDrive());
             dialog.show();
         });
         status.setText("Checking Windows files and verifying the saved runtime…");

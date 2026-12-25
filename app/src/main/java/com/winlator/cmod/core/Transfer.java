@@ -29,12 +29,30 @@ public final class Transfer {
         }
     }
 
+    // Called on a worker. A cached installer is shared by all environments.
+    public static String steamCacheReport(File dir) {
+        File cache=steamCache(dir);
+        try {
+            if(java.nio.file.Files.isSymbolicLink(cache.toPath()))
+                return "Shared Steam installer cache is linked. Use a saved SteamSetup.exe.";
+            if(cache.isFile() && matches(cache,STEAM_BYTES,STEAM_HASH))
+                return "Verified installer cached. Steam setup can restore C:\\SteamSetup.exe without downloading it again.";
+            String progress=steamProgress(dir);
+            if(!progress.isEmpty())return progress;
+            if(cache.exists())return "Cached Steam installer failed file checks. Retry the download or use a saved SteamSetup.exe.";
+            return "No cached installer. Use the Valve download or a saved SteamSetup.exe if needed.";
+        } catch(Exception unavailable) {
+            return "Cannot check the Steam installer cache.";
+        }
+    }
+
     /** Check the staged copy again on the launch worker. The guest can change C: files. */
     public static String steamInstallerIssue(File file) {
         String name="C:\\SteamSetup.exe";
         try {
             if(java.nio.file.Files.isSymbolicLink(file.toPath())) return name+" is a symbolic link.";
-            if(!file.isFile()) return name+" is missing.";
+            if(!file.exists()) return name+" is missing.";
+            if(!file.isFile()) return name+" is not a regular file. Back up the existing item before retrying.";
             if(!file.canRead()) return name+" is unreadable.";
             if(file.length()!=STEAM_BYTES) return name+" has the wrong size ("+file.length()+" bytes).";
             return matches(file,STEAM_BYTES,STEAM_HASH) ? "" : name+" failed SHA-256 verification.";
@@ -111,10 +129,14 @@ public final class Transfer {
     // Keep unfinished downloads outside the Wine drive. Only publish a verified file.
     public static synchronized void installer(URL url, File cache, File target, long size,
                                               String sha, LongConsumer progress) throws Exception {
+        if (!java.nio.file.Files.isSymbolicLink(target.toPath()) && target.exists() && !target.isFile())
+            throw new IOException("C:\\SteamSetup.exe is not a regular file. The existing item was left in place.");
         if (!java.nio.file.Files.isSymbolicLink(target.toPath()) && matches(target,size,sha)) {
             progress.accept(size);
             return;
         }
+        if (java.nio.file.Files.isSymbolicLink(cache.toPath()) || (cache.exists() && !cache.isFile()))
+            throw new IOException("The Steam installer cache is not a regular file. Use a saved SteamSetup.exe.");
         if (!matches(cache,size,sha)) resume(url,cache,size,sha,progress);
         try (InputStream in = new FileInputStream(cache)) {
             copy(in,target,size,sha,ignored -> {});

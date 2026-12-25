@@ -151,11 +151,30 @@ public class TransferTest {
         if(!Transfer.steamInstallerIssue(cache).contains("symbolic link"))throw new AssertionError("linked installer");
         Files.delete(cache.toPath());
         if(!Transfer.steamInstallerIssue(cache).contains("missing"))throw new AssertionError("missing installer");
+        Files.createDirectory(cache.toPath());
+        try{Transfer.installer(offline,steamFile,cache,3,digest,n->{});throw new AssertionError();}
+        catch(IOException blocked){if(!blocked.getMessage().contains("SteamSetup.exe"))throw blocked;}
+        Files.delete(cache.toPath());
+        Files.createSymbolicLink(steamFile.toPath(),dst.toPath());
+        if(!Transfer.steamCacheReport(dir).contains("linked"))throw new AssertionError("linked cache");
+        try{Transfer.installer(offline,steamFile,cache,3,digest,n->{});throw new AssertionError();}
+        catch(IOException blocked){if(!blocked.getMessage().contains("cache"))throw blocked;}
+        Files.delete(steamFile.toPath());
+        Files.writeString(steamFile.toPath(),"bad");
+        if(!Transfer.steamCacheReport(dir).contains("failed file checks"))throw new AssertionError("damaged cache");
+        Files.delete(steamFile.toPath());
         System.out.println("Staged Steam installer size, link, digest and absence checks passed");
         if(args.length>0){
             byte[] steam=Files.readAllBytes(Path.of(args[0]));
             save(steam,dst,16777216,"7d3654531c32d941b8cae81c4137fc542172bfa9635f169cb392f245a0a12bcb");
             if(!Transfer.steamInstallerIssue(dst).isEmpty())throw new AssertionError(Transfer.steamInstallerIssue(dst));
+            Files.copy(dst.toPath(),steamFile.toPath());
+            if(!Transfer.steamCacheReport(dir).contains("Verified installer cached"))throw new AssertionError();
+            Files.delete(dst.toPath());
+            Transfer.installer(offline,steamFile,dst,Transfer.STEAM_BYTES,Transfer.STEAM_HASH,n->{});
+            Files.delete(steamFile.toPath());
+            if(!Transfer.steamInstallerIssue(dst).isEmpty())throw new AssertionError("offline restore");
+            System.out.println("Verified Valve cache restored a missing installer offline");
             System.out.println("Valve installer passed the pre-launch verification");
             save(steam,dst,16777216,null);
         }
