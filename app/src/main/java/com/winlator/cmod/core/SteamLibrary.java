@@ -302,6 +302,28 @@ public final class SteamLibrary {
         }
     }
 
+    // Read only this environment's registry on the worker thread. Never change the active client.
+    public static List<String> registryAlternatives(File drive) {
+        SearchResult result=new SearchResult();
+        registeredClients(drive,result,System.nanoTime());
+        if(result.registered.isEmpty())return Collections.emptyList();
+        File current=client(drive);
+        if(current!=null){
+            String selected="C:\\"+drive.toPath().relativize(current.toPath()).toString().replace('/', '\\');
+            result.registered.remove(selected);
+        }
+        List<String> options=new ArrayList<>(result.registered);
+        options.sort((a,b)->Boolean.compare(result.paths.get(b),result.paths.get(a)));
+        return options;
+    }
+
+    public static String registryAdvice(File drive) {
+        int count=registryAlternatives(drive).size();
+        if(count==0)return "";
+        return "Wine registry · "+count+(count==1?" other Steam location":" other Steam locations")
+            +" to review. Use Search C: for Steam.";
+    }
+
     // Search shallow folders first. Bound work even on drives with large game libraries.
     public static SearchResult searchClients(File drive) {
         SearchResult result = new SearchResult();

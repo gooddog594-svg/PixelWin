@@ -407,6 +407,14 @@ public class SteamTest {
         if(!matched.registered.equals(java.util.Set.of(registeredPath))
                 || !matched.paths.equals(found.paths) || !config.equals(Files.readString(registry)))
             throw new AssertionError("registry duplicates or unrelated values "+matched.registered);
+        if(!SteamLibrary.registryAlternatives(drive.toFile()).isEmpty())
+            throw new AssertionError("already selected client suggested again");
+        Files.writeString(registry,section+"\"SteamPath\"=\"C:/Program Files (x86)/Steam\"\n"+entry);
+        if(!SteamLibrary.registryAlternatives(drive.toFile()).equals(java.util.List.of("C:\\Program Files (x86)\\Steam\\steam.exe"))
+            || !SteamLibrary.registryAdvice(drive.toFile()).contains("1 other Steam location")
+            || SteamLibrary.registryAdvice(drive.toFile()).contains("Program Files")
+            || !custom.toFile().equals(SteamLibrary.client(drive.toFile())))
+            throw new AssertionError("registry alternatives changed saved client or exposed a path");
         Files.writeString(registry,section+entry);
         if(!SteamLibrary.searchClients(drive.toFile()).registered.contains(registeredPath))
             throw new AssertionError("last registry line");

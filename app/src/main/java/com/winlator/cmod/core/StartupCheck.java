@@ -161,6 +161,8 @@ public final class StartupCheck {
             out.append("\nCustom component selection · bundled checks skipped.");
         }
         out.append("\n\nSteam · ").append(SteamLibrary.clientSummary(drive));
+        String registered=SteamLibrary.registryAdvice(drive);
+        if(!registered.isEmpty())out.append("\n").append(registered);
         File installer = new File(drive, "SteamSetup.exe");
         if (pendingSetup || installer.exists() || Files.isSymbolicLink(installer.toPath())) {
             String issue = Transfer.steamInstallerIssue(installer);

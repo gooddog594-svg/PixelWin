@@ -457,7 +457,7 @@ public final class LiteActivity extends AppCompatActivity {
                     .setNegativeButton("Close",null)
                     .setNeutralButton("Search C:",(d,w)->searchSteamDrive())
                     .setPositiveButton(installed?"Diagnostic launch":"Check desktop",
-                            (d,w)->launch(installed?"steam":"desktop",true)).show();
+                            (d,w)->launch(installed?"steam":"desktop",true,false,homeClient)).show();
                     });
                 });
                 if(getSharedPreferences("startup",0).contains("steamWindows:"+lite.id)){
@@ -1217,14 +1217,25 @@ public final class LiteActivity extends AppCompatActivity {
         status.setText(SteamLibrary.location(root));
     }
 
+    private void reviewSteamLocations(java.util.List<String> paths){
+        if(!foreground || isFinishing() || paths.isEmpty())return;
+        if(paths.size()==1)chooseSteamLocation(paths.get(0));
+        else searchSteamDrive();
+    }
+
     private void findSteamEnvironments(){
         java.util.ArrayList<Container> choices=new java.util.ArrayList<>();
         java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+        java.util.ArrayList<java.util.List<String>> alternatives=new java.util.ArrayList<>();
         task(()->{
             for(Container c:new ContainerManager(this).getContainers()){
                 if(!LiteRecovery.candidate(c.getRootDir(),c.getWineVersion()))continue;
                 choices.add(c);
-                labels.add(environmentLabel(c));
+                java.util.List<String> paths=SteamLibrary.registryAlternatives(new File(c.getRootDir(),".wine/drive_c"));
+                alternatives.add(paths);
+                String hint=paths.isEmpty()?"":"\nWine registry · "+paths.get(0)
+                    +(paths.size()==1?"":" (+"+(paths.size()-1)+" more)");
+                labels.add(environmentLabel(c)+hint);
             }
         },()->{
             status.setText("Checked "+choices.size()+" compatible Windows environments.");
@@ -1232,7 +1243,11 @@ public final class LiteActivity extends AppCompatActivity {
             new AlertDialog.Builder(this).setTitle("Windows environments")
                 .setItems(labels.toArray(new String[0]),(d,index)->{
                     Container selected=choices.get(index);
-                    if(selected.id==lite.id)return;
+                    java.util.List<String> paths=alternatives.get(index);
+                    if(selected.id==lite.id){
+                        reviewSteamLocations(paths);
+                        return;
+                    }
                     new AlertDialog.Builder(this).setTitle("Switch Windows environment?")
                         .setMessage(labels.get(index)+"\n\nThis changes the C: drive used by PixelWin and game shortcuts. Your files stay in place. Automatic startup will be set to Launcher.")
                         .setNegativeButton("Cancel",null)
@@ -1245,6 +1260,7 @@ public final class LiteActivity extends AppCompatActivity {
                                 .putBoolean("win10-"+selected.id,true).putBoolean("display013",true).apply();
                             home();
                             status.setText(lite!=null && lite.id==selected.id?"Using "+selected.getName():"Environment unavailable.");
+                            if(lite!=null && lite.id==selected.id)reviewSteamLocations(paths);
                         }).show();
                 }).setNegativeButton("Close",null).show();
         });

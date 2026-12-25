@@ -174,6 +174,8 @@ public class AndroidSmoke {
             .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         check(SteamLibrary.searchClients(root).registered.contains("C:\\My Games\\Valve\\Steam.exe")
             && SteamLibrary.savedPath(root).isEmpty(),"registry discovery changed selection");
+        check(SteamLibrary.registryAlternatives(root).contains("C:\\My Games\\Valve\\Steam.exe")
+                && !SteamLibrary.registryAdvice(root).contains("My Games"),"environment registry advice");
         Files.delete(regFile);
         System.out.println("Android read the Steam registry location without changing the saved path");
         SteamLibrary.chooseClient(root, "\"C:\\My Games\\Valve\\Steam.exe\"");
