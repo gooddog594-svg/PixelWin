@@ -60,7 +60,7 @@ public final class SteamLibrary {
             report.append("\nC:\\").append(path.replace('/', '\\')).append("\\steam.exe — ")
                 .append(executableStatus(file));
         }
-        return report.append("\n\nSteamSetup.exe is the installer. Finish setup in one of these folders on the Lite C: drive.").toString();
+        return report.append("\n\nSteamSetup.exe is the installer. Search C: for Steam before rerunning setup.").toString();
     }
 
     // Check the Windows image layout only. This cannot establish publisher or authenticity.

@@ -435,31 +435,7 @@ public final class LiteActivity extends AppCompatActivity {
                 }).show());
             if(installed) action("Installed Steam games",false,this::games);
             {
-                action("Steam troubleshooting",false,()->{
-                    File rootC=drive("");
-                    String[] report=new String[1];
-                    SharedPreferences history=getSharedPreferences("startup",0);
-                    long attempt=history.getLong("steamAttempt:"+lite.id,0);
-                    String windows=history.contains("steamWindows:"+lite.id)
-                        ? "Last Steam session · "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(attempt))
-                            +"\n"+StartupAttempt.sessionReport(history.getInt("steamWindows:"+lite.id,0),
-                                history.getString("steamHints:"+lite.id,""))+"\n\n":"";
-
-                    task(()->report[0]=windows+SteamLibrary.updateReport(rootC,attempt)+"\n"+SteamLibrary.packageSummary(rootC)
-                        +"\n\n"+SteamLibrary.fileReport(rootC)
-                        +"\nFree storage  ·  "+rootC.getUsableSpace()/1000000+" MB\n\n"
-                        +com.winlator.cmod.core.SteamLibrary.clientStatus(rootC),()->{
-                        status.setText("Steam file check complete");
-                        if(!foreground || isFinishing())return;
-                        new AlertDialog.Builder(this)
-                    .setTitle("Steam startup diagnostics")
-                    .setMessage(report[0]+"\n\nFile sizes alone cannot confirm Steam works. Some versions omit optional files. Review logs for private details before sharing.")
-                    .setNegativeButton("Close",null)
-                    .setNeutralButton("Search C:",(d,w)->searchSteamDrive())
-                    .setPositiveButton(installed?"Diagnostic launch":"Check desktop",
-                            (d,w)->launch(installed?"steam":"desktop",true,false,homeClient)).show();
-                    });
-                });
+                action("Steam troubleshooting",false,()->steamDiagnostics(homeClient));
                 if(getSharedPreferences("startup",0).contains("steamWindows:"+lite.id)){
                     int sessionId=lite.id;
                     action("Clear last Steam session details",false,()->new AlertDialog.Builder(this)
@@ -1215,6 +1191,61 @@ public final class LiteActivity extends AppCompatActivity {
         dialog.dismiss();
         home();
         status.setText(SteamLibrary.location(root));
+    }
+
+    private void steamDiagnostics(File expectedClient){
+        File rootC=drive("");
+        int environment=lite.id;
+        SharedPreferences history=getSharedPreferences("startup",0);
+        long attempt=history.getLong("steamAttempt:"+environment,0);
+        String windows=history.contains("steamWindows:"+environment)
+            ? "Last Steam session · "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(attempt))
+                +"\n"+StartupAttempt.sessionReport(history.getInt("steamWindows:"+environment,0),
+                    history.getString("steamHints:"+environment,""))+"\n\n":"";
+        java.util.List<String> paths=new java.util.ArrayList<>();
+        StringBuilder report=new StringBuilder();
+        task(()->{
+            paths.addAll(SteamLibrary.registryAlternatives(rootC));
+            if(!paths.isEmpty()){
+                report.append("Review before choosing · Wine registry\n");
+                for(String path:paths)report.append(path).append("\n");
+                report.append("\n");
+            }
+            report.append(windows);
+            if(expectedClient!=null){
+                report.append(SteamLibrary.updateReport(rootC,attempt)).append("\n")
+                    .append(SteamLibrary.packageSummary(rootC)).append("\n\n");
+            }
+            report.append(SteamLibrary.fileReport(rootC)).append("\nFree storage · ")
+                .append(rootC.getUsableSpace()/1000000).append(" MB\n\n");
+            if(expectedClient!=null)report.append(SteamLibrary.clientStatus(rootC));
+            else report.append(Transfer.steamCacheReport(getCacheDir()));
+            report.append("\n\nFile checks cannot confirm Steam works. Review file paths before sharing.");
+        },()->{
+            if(!foreground || isFinishing() || lite==null || lite.id!=environment)return;
+            if(!java.util.Objects.equals(expectedClient,SteamLibrary.client(rootC))){
+                home();
+                status.setText("Steam location changed. Reopen Steam troubleshooting to check the current files.");
+                return;
+            }
+            status.setText("Steam file check complete");
+            TextView text=new TextView(this);
+            text.setTextIsSelectable(true);
+            text.setPadding(dp(20),dp(12),dp(20),dp(12));
+            text.setText(report.toString());
+            ScrollView scroll=new ScrollView(this);
+            scroll.addView(text);
+            AlertDialog.Builder dialog=new AlertDialog.Builder(this)
+                .setTitle("Steam startup diagnostics · #"+environment).setView(scroll)
+                .setNegativeButton("Close",null)
+                .setNeutralButton("Search C:",(d,w)->searchSteamDrive());
+            if(expectedClient!=null)
+                dialog.setPositiveButton("Diagnostic launch",(d,w)->launch("steam",true,false,expectedClient));
+            else if(!paths.isEmpty())
+                dialog.setPositiveButton("Review",(d,w)->reviewSteamLocations(paths));
+            else dialog.setPositiveButton("Check desktop",(d,w)->launch("desktop",true));
+            dialog.show();
+        });
     }
 
     private void reviewSteamLocations(java.util.List<String> paths){

@@ -41,7 +41,7 @@ public final class StartupAttempt {
         if((flags&SETUP)!=0)result.append("\nSteamSetup.exe window detected.");
         if((flags&HELPER)!=0)result.append("\nSteam WebHelper window detected.");
         if((flags&CLIENT)!=0)result.append("\nSteam client window detected. Sign-in status is unknown.");
-        else result.append("\nNo Steam client window identified. Window names can vary. Check the updater result below.");
+        else result.append("\nNo Steam client window identified. Window names can vary. Check Steam’s update log if available.");
         return result.toString();
     }
 

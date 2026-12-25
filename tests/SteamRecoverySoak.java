@@ -81,6 +81,7 @@ public class SteamRecoverySoak {
                     default -> "C:/My Games/Steam/Steam.exe";
                 };
                 SteamLibrary.chooseClient(c.toFile(),selection);
+                check(SteamLibrary.registryAlternatives(c.toFile()).isEmpty(),cycle,"duplicate registry suggestion");
                 check(exe.toFile().equals(SteamLibrary.client(c.toFile()))
                     && SteamLibrary.savedIssue(c.toFile()).isEmpty(),cycle,"reload saved path");
                 try {
@@ -138,6 +139,7 @@ public class SteamRecoverySoak {
                 check(report.details().contains(manifest.getFileName().toString()),cycle,"truncated record not named");
                 Files.writeString(manifest,body);
                 Files.write(exe,new byte[0]);
+                check(SteamLibrary.registryAlternatives(c.toFile()).isEmpty(),cycle,"empty client suggested");
                 check(SteamLibrary.startupHold(c.toFile(),false)!=null,cycle,"empty client");
                 Files.write(exe,SteamTest.fixture(true));
                 SteamLibrary.launch(c.toFile(),"game:"+id,false,exe.toAbsolutePath().toString());

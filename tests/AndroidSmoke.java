@@ -176,10 +176,21 @@ public class AndroidSmoke {
             && SteamLibrary.savedPath(root).isEmpty(),"registry discovery changed selection");
         check(SteamLibrary.registryAlternatives(root).contains("C:\\My Games\\Valve\\Steam.exe")
                 && !SteamLibrary.registryAdvice(root).contains("My Games"),"environment registry advice");
-        Files.delete(regFile);
+        java.util.List<String> suggested=SteamLibrary.registryAlternatives(root);
         System.out.println("Android read the Steam registry location without changing the saved path");
         SteamLibrary.chooseClient(root, "\"C:\\My Games\\Valve\\Steam.exe\"");
         check(SteamLibrary.savedIssue(root).isEmpty(), "saved setting unreadable");
+        check(SteamLibrary.registryAlternatives(root).isEmpty(),"duplicate suggestion after selection");
+        Path moved=Files.move(exe,custom.resolve("Steam.exe.moved"));
+        try {
+            SteamLibrary.chooseClient(root,suggested.get(0));
+            throw new AssertionError("saved missing client");
+        } catch(java.io.IOException expected) {
+            check(!SteamLibrary.savedPath(root).isEmpty(),"lost previous path");
+        }
+        Files.move(moved,exe);
+        Files.delete(regFile);
+        System.out.println("Android rejected moved Steam suggestion and preserved saved location");
         check(SteamLibrary.startupHold(root, false) == null, "healthy client blocked");
         Files.write(custom.resolve("SteamUI.dll"),new byte[0]);
         check(SteamLibrary.location(root).contains("Check steamui.dll · empty")
