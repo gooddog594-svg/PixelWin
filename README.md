@@ -1,4 +1,4 @@
-# PixelWin 0.1.69-dev · experimental ARM64 build
+# PixelWin 0.1.70-dev · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. The launcher is tested on an Android 17 emulator without ARM guest libraries. A physical Pixel 8a, Wine, Steam sign-in and game launches still need device testing. Do not rely on the preview for important files or Steam credentials.
 
@@ -6,7 +6,7 @@ Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. N
 
 1. Select **Check startup files**. The check verifies the saved archive and lists missing, empty or damaged startup files. A full archive check can take a moment. **Copy report** copies a summary without raw logs or game titles.
 2. If offered, choose **Repair PixelWin Lite**. When the existing runtime directories and version are intact, PixelWin can restore individual Wine and Linux startup files from the verified archive. Missing directories may require full setup. Keep a backup of important saves.
-3. Look under the environment name for the detected path and any `steam.exe` or `steamui.dll` file problem. Linked DLLs are skipped during startup checks. If the desktop opens but Steam is missing, use **Search C: for Steam** or **Find Steam in other environments**. Choose the folder containing the installed `steam.exe`. The downloaded `SteamSetup.exe` is only the installer.
+3. Look under the environment name for the detected path and any `steam.exe` or `steamui.dll` file problem. Linked DLLs are skipped during startup checks. If the desktop opens but Steam is missing, use **Search C: for Steam** or **Find Steam in other environments**. Choose the folder containing the installed `steam.exe`. You can paste a quoted Windows folder or executable path up to 32 folders below C: without launch options. The downloaded `SteamSetup.exe` is only the installer.
 4. Open **Last startup warning → Retry with logs**. Retrying Steam setup verifies the installer again and may download it. Retrying a game checks its installation and mapped drive first. The diagnostic run uses the virtual desktop and replaces the selected environment’s Wine log.
 5. After returning, open **View last Wine debug log** for missing DLL names and file errors. Check **Steam troubleshooting** for update failures. Review private details before sharing any logs.
 

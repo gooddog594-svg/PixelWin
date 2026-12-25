@@ -143,7 +143,7 @@ public class AndroidSmoke {
         byte[] dll = fixture(false);
         dll[151] = 32;
         Files.write(custom.resolve("SteamUI.dll"), dll);
-        SteamLibrary.chooseClient(root, "C:/My Games/Valve");
+        SteamLibrary.chooseClient(root, "\"C:\\My Games\\Valve\\Steam.exe\"");
         check(SteamLibrary.savedIssue(root).isEmpty(), "saved setting unreadable");
         check(SteamLibrary.startupHold(root, false) == null, "healthy client blocked");
         Files.write(custom.resolve("SteamUI.dll"),new byte[0]);

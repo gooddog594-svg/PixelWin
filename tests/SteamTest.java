@@ -101,6 +101,22 @@ public class SteamTest {
     Files.delete(dir);
     Path test=Files.createTempDirectory("steam-layouts");
     try {
+        Path deepRoot=Files.createDirectory(test.resolve("deep"));
+        Path levels=Files.createDirectories(deepRoot.resolve("x/".repeat(31)+"My Games"));
+        Path deepExe=Files.write(levels.resolve("Steam.exe"),fixture(false));
+        String quoted="\"C:\\"+"x\\".repeat(31)+"My Games\"";
+        SteamLibrary.chooseClient(deepRoot.toFile(),quoted);
+        if(!deepExe.toFile().equals(SteamLibrary.client(deepRoot.toFile()))
+                || !SteamLibrary.savedIssue(deepRoot.toFile()).isEmpty())
+            throw new AssertionError("32nd folder could not reload");
+        Files.write(Files.createDirectory(levels.resolve("beyond")).resolve("Steam.exe"),fixture(false));
+        for(String bad:new String[]{"C:/"+"x/".repeat(31)+"My Games/beyond",quoted+" -extra", "\"\"",quoted.substring(1)}){
+            try{SteamLibrary.chooseClient(deepRoot.toFile(),bad);throw new AssertionError("bad selection "+bad);}
+            catch(java.io.IOException expected){}
+            if(!deepExe.toFile().equals(SteamLibrary.client(deepRoot.toFile())))
+                throw new AssertionError("invalid selection replaced saved location");
+        }
+        System.out.println("Quoted Steam folder, depth boundary and rejected arguments passed");
         Path drive=Files.createDirectories(test.resolve("drive_c"));
         Path steam=Files.createDirectories(drive.resolve("Program Files/Steam"));
         if(SteamLibrary.startupHold(drive.toFile(),false)==null)throw new AssertionError("absent client");

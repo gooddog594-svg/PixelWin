@@ -1130,7 +1130,7 @@ public final class LiteActivity extends AppCompatActivity {
         field.setText(initialPath);
         AlertDialog dialog=new AlertDialog.Builder(this)
             .setTitle("Steam location · #"+lite.id)
-            .setMessage("Enter the folder or full steam.exe path on this environment’s C: drive. Only select a trusted installation. File checks cannot verify its publisher. If it moves, PixelWin checks the usual folders.")
+            .setMessage("Enter the folder or full steam.exe path on this environment’s C: drive. Pasted paths can include surrounding quotes. Omit launch options. Only select a trusted installation. File checks cannot verify its publisher. If it moves, PixelWin checks the usual folders.")
             .setView(field).setNegativeButton("Cancel",null)
             .setNeutralButton("Use automatic",null).setPositiveButton("Save",null).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{

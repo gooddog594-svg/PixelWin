@@ -179,7 +179,8 @@ public final class SteamLibrary {
         if (!path.regionMatches(true, 0, "C:/", 0, 3) || path.length() > 400)
             throw new IOException("Enter a folder or steam.exe path on C:.");
         String[] parts = path.substring(3).split("/");
-        if (parts.length == 0 || parts.length > 32) throw new IOException("Invalid Steam folder.");
+        if (parts.length == 0 || parts.length > 33)
+            throw new IOException("Choose a Steam folder no more than 32 levels below C:.");
         File dir = drive;
         for (String part : parts) {
             if (part.isEmpty() || part.equals(".") || part.equals("..") || !part.equals(part.trim())
@@ -188,6 +189,8 @@ public final class SteamLibrary {
             dir = child(dir, part);
             if (Files.isSymbolicLink(dir.toPath())) throw new IOException("Choose a folder without links.");
         }
+        if (parts.length == 33 && dir.isDirectory())
+            throw new IOException("Choose a Steam folder no more than 32 levels below C:.");
         File exe = dir.isDirectory() ? child(dir, "steam.exe") : dir;
         if (!exe.getName().equalsIgnoreCase("steam.exe") || Files.isSymbolicLink(exe.toPath())
                 || !exe.getCanonicalFile().toPath().startsWith(drive.getCanonicalFile().toPath()) || !readable(exe))
@@ -298,9 +301,15 @@ public final class SteamLibrary {
             Files.deleteIfExists(saved.toPath());
             return;
         }
-        File exe = resolveCustom(drive, input);
+        // Copy as path on Windows includes surrounding quotes. Never retain launch arguments.
+        String selected = input.trim();
+        if (selected.length() >= 2 && selected.startsWith("\"") && selected.endsWith("\""))
+            selected = selected.substring(1, selected.length()-1);
+        File exe = resolveCustom(drive, selected);
         String path = "C:\\" + drive.toPath().relativize(exe.toPath()).toString().replace('/', '\\');
         if (path.length() > 400) throw new IOException("Steam path is too long.");
+        if (!exe.equals(resolveCustom(drive, path)))
+            throw new IOException("The Steam location changed. Please select it again.");
         File temp = File.createTempFile(".steam-path-", ".tmp", drive);
         try {
             Files.write(temp.toPath(), path.getBytes(StandardCharsets.UTF_8));

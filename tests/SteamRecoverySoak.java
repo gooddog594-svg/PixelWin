@@ -50,7 +50,20 @@ public class SteamRecoverySoak {
                 Files.write(client.resolve("steamui.dll"),SteamTest.library(false));
                 Path index=Files.createDirectories(client.resolve("steamapps")).resolve("libraryfolders.vdf");
                 Files.writeString(index,"\"path\" \"D:/Library\"\n");
-                SteamLibrary.chooseClient(c.toFile(),"C:/My Games/Steam");
+                String selection=switch(cycle%4){
+                    case 0 -> "\"C:\\My Games\\Steam\\Steam.exe\"";
+                    case 1 -> "c:/MY GAMES/steam";
+                    case 2 -> "\"C:/My Games/Steam\"";
+                    default -> "C:/My Games/Steam/Steam.exe";
+                };
+                SteamLibrary.chooseClient(c.toFile(),selection);
+                check(exe.toFile().equals(SteamLibrary.client(c.toFile()))
+                    && SteamLibrary.savedIssue(c.toFile()).isEmpty(),cycle,"reload saved path");
+                try {
+                    SteamLibrary.chooseClient(c.toFile(),selection+" -extra");
+                    throw new AssertionError("accepted launch arguments");
+                } catch(java.io.IOException expected) {}
+                check(exe.toFile().equals(SteamLibrary.client(c.toFile())),cycle,"rejected edit changed location");
                 String id=Integer.toString(random.nextInt(999999)+1);
                 Path manifest=apps.resolve((random.nextBoolean()?"AppManifest_":"appmanifest_")+id+".AcF");
                 String body="\"appid\" \""+id+"\"\n\"name\" \"My Game\"\n\"StateFlags\" \"4\"\n\"installdir\" \"My Game\"\n";
