@@ -51,3 +51,18 @@ home = screen("Check startup files")
 tap(home, "Check startup files")
 tap(screen("Runtime archive not installed", "Copy report"), "Copy report")
 screen("Copied startup report", "Set up PixelWin Lite")
+
+# A stale shortcut should report the problem on both cold launch and a reused launcher.
+def open_stale_shortcut():
+    adb("shell", "am", "start", "-W", "--activity-single-top",
+        "-n", "com.winlator.cmod/.LiteActivity", "-a", "com.winlator.cmod.OPEN_PINNED_GAME",
+        "--es", "shortcut", "00000000-0000-0000-0000-000000000000")
+    return screen("Game shortcut unavailable", "Set up PixelWin Lite")
+
+
+home = open_stale_shortcut()
+tap(home, "Check startup files")
+tap(screen("Runtime archive not installed", "Copy report"), "Copy report")
+screen("Copied startup report")
+adb("shell", "am", "force-stop", "com.winlator.cmod")
+open_stale_shortcut()

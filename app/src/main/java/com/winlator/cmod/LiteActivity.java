@@ -39,6 +39,7 @@ public final class LiteActivity extends AppCompatActivity {
     Container lite;
     private static final String GAME_ACTION="com.winlator.cmod.OPEN_PINNED_GAME";
     private String pendingGame;
+    private boolean shortcutRequested;
     private boolean foreground;
     boolean busy;
     private boolean firstLaunch;
@@ -68,13 +69,31 @@ public final class LiteActivity extends AppCompatActivity {
         super.onCreate(b);
         firstLaunch = b == null && Intent.ACTION_MAIN.equals(getIntent().getAction())
                 && !getIntent().getBooleanExtra("pixelwin_return_to_launcher",false);
-        if(b==null && GAME_ACTION.equals(getIntent().getAction())){
-            String key=getIntent().getStringExtra("shortcut");
-            if(key!=null && key.length()==36)
-                pendingGame=getSharedPreferences("pinned_games",0).getString("token:"+key,null);
-        }
+        if(b==null)readGameShortcut(getIntent());
         PreferenceManager.getDefaultSharedPreferences(this).edit().putBoolean("dark_mode",true).apply();
     }
+    private void readGameShortcut(Intent intent){
+        pendingGame=null;
+        shortcutRequested=GAME_ACTION.equals(intent.getAction());
+        if(!shortcutRequested)return;
+        firstLaunch=false;
+        cancelBoot();
+        if(busy){
+            shortcutRequested=false;
+            Toast.makeText(this,"PixelWin is busy. Tap the game shortcut again when ready.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        String key=intent.getStringExtra("shortcut");
+        if(key!=null && key.length()==36)
+            pendingGame=getSharedPreferences("pinned_games",0).getString("token:"+key,null);
+    }
+
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        setIntent(intent);
+        readGameShortcut(intent);
+    }
+
     @Override protected void onResume(){
         super.onResume();
         foreground=true;
@@ -115,17 +134,30 @@ public final class LiteActivity extends AppCompatActivity {
 
     private void showLauncher(){
         if(!busy) home();
-        if(pendingGame!=null && lite!=null && !busy){
+        if(shortcutRequested){
+            shortcutRequested=false;
             String id=pendingGame;
             pendingGame=null;
+            if(!SteamLibrary.valid(id)){
+                status.setText("Game shortcut unavailable. Pin it again from Installed Steam games.");
+                return;
+            }
+            if(lite==null){
+                status.setText("No Windows environment available for Steam game "+id+". Complete Lite setup or repair, then tap the shortcut again.");
+                return;
+            }
+            int environmentId=lite.id;
             File driveC=drive("");
+            File client=SteamLibrary.client(driveC);
             Iterable<String[]> mappedDrives=lite.drivesIterator();
             task(()->{
                 String issue=SteamLibrary.gameIssue(driveC,id,mappedDrives);
                 if(!issue.isEmpty())throw new IOException(issue);
             },()->{
-                if(!isFinishing() && foreground) launch("game:"+id);
-                else if(!isFinishing()) status.setText("Open Installed Steam games to launch.");
+                if(isFinishing())return;
+                if(foreground && lite!=null && lite.id==environmentId && client!=null)
+                    launch("game:"+id,false,false,client);
+                else status.setText("Open Installed Steam games to check the current environment before launching.");
             });
         }else if(firstLaunch && lite!=null) startPreferredSession();
         firstLaunch=false;
@@ -772,7 +804,7 @@ public final class LiteActivity extends AppCompatActivity {
             pins.edit().putString("game:"+id,token).putString("token:"+token,id).apply();
         }
         Intent open=new Intent(this,LiteActivity.class).setAction(GAME_ACTION)
-            .putExtra("shortcut",token).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            .putExtra("shortcut",token).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         String label=name.trim().isEmpty()?"Steam "+id:name.trim();
         try{
             android.content.pm.ShortcutInfo shortcut=new android.content.pm.ShortcutInfo.Builder(this,"steam-"+id)
