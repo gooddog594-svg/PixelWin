@@ -19,6 +19,19 @@ public class LiteRecoveryTest {
             if(LiteRecovery.requiredSpace(true,size,100)!=size+64000000L-100
                 || LiteRecovery.requiredSpace(false,size,0)!=5000000000L
                 || LiteRecovery.requiredSpace(false,size,size+1)!=5000000000L)throw new AssertionError();
+            long cached=LiteRecovery.requiredSpace(false,size,size);
+            if(cached!=5000000000L-size)throw new AssertionError("cached runtime budget");
+            LiteRecovery.checkSpace(cached,cached);
+            try{
+                LiteRecovery.checkSpace(cached-515000001,cached);
+                throw new AssertionError("low storage accepted");
+            }catch(java.io.IOException low){
+                if(!LiteRecovery.failureMessage(low).equals("Free another 516 MB and retry."))
+                    throw new AssertionError("unhelpful storage error");
+            }
+            if(!LiteRecovery.failureMessage(new java.io.EOFException()).contains("ended unexpectedly")
+                || !LiteRecovery.failureMessage(new java.io.FileNotFoundException("steamui.dll")).contains("steamui.dll"))
+                throw new AssertionError("file error detail lost");
             System.out.println("Recovery eligibility and storage checks passed");
         } finally {
             try(var files=Files.walk(base)){

@@ -60,6 +60,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: PixelWin-arm64
@@ -86,19 +87,4 @@ jobs:
           timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
           adb shell input keyevent 82
           adb install -r PixelWin-arm64.apk
-          adb shell am start -W -n com.winlator.cmod/.LiteActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER
-          sleep 4
-          adb shell uiautomator dump /sdcard/launcher.xml
-          adb exec-out cat /sdcard/launcher.xml > launcher.xml
-          grep -q 'Set up PixelWin Lite' launcher.xml || (head -c 3000 launcher.xml; exit 1)
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET, re, subprocess
-          node=ET.parse('launcher.xml').find(".//node[@text='Set up PixelWin Lite']")
-          x,y,r,b=map(int,re.findall(r'[0-9]+',node.attrib['bounds']))
-          subprocess.run(['adb','shell','input','tap',str((x+r)//2),str((y+b)//2)],check=True)
-          PY
-          sleep 1
-          adb shell uiautomator dump /sdcard/options.xml
-          adb exec-out cat /sdcard/options.xml > options.xml
-          grep -q 'Lite setup' options.xml
-          grep -qi 'choose file' options.xml
+          bash tests/launcher.sh

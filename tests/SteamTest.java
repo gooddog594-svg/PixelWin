@@ -2,6 +2,18 @@ import com.winlator.cmod.core.SteamLibrary;
 import java.nio.file.*;
 import java.util.Map;
 public class SteamTest {
+ private static byte[] windowsHeader(boolean dll, boolean x64) {
+    java.nio.ByteBuffer data=java.nio.ByteBuffer.allocate(512).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+    data.putShort(0,(short)0x5a4d);
+    data.putInt(60,128);
+    data.putInt(128,0x4550);
+    data.putShort(132,(short)(x64 ? 0x8664 : 0x14c));
+    data.putShort(134,(short)1);
+    data.putShort(148,(short)(x64 ? 240 : 224));
+    data.putShort(150,(short)(dll ? 0x2002 : 2));
+    data.putShort(152,(short)(x64 ? 0x20b : 0x10b));
+    return data.array();
+ }
  public static void main(String[] args)throws Exception {
     for(String target:new String[]{"game:10","steam","import","probe"}){
         if(!SteamLibrary.directLaunch(target,true,0) || SteamLibrary.directLaunch(target,false,0))
@@ -113,8 +125,20 @@ public class SteamTest {
            || !SteamLibrary.diagnosticHint("import_dll Library tier0_s.dll (which is needed by steamui.dll) not found").contains("tier0_s.dll")
            || !SteamLibrary.diagnosticHint("Loaded steamui.dll").startsWith("No known"))
             throw new AssertionError("Steam dependency diagnosis");
+        if(!SteamLibrary.clientStatus(drive.toFile()).contains("invalid header"))
+            throw new AssertionError("truncated DLL reported as healthy");
+        Files.write(steam.resolve("Steam.exe"),windowsHeader(false,false));
+        Files.write(steam.resolve("SteamUI.dll"),windowsHeader(true,false));
+        Files.write(fs,windowsHeader(true,true));
+        String mixed=SteamLibrary.clientStatus(drive.toFile());
+        if(!mixed.contains("32/64-bit mismatch") || !mixed.contains("x64 (64-bit)") || !mixed.contains("x86 (32-bit)"))
+            throw new AssertionError("architecture mismatch: "+mixed);
+        Files.write(fs,windowsHeader(false,false));
+        if(!SteamLibrary.clientStatus(drive.toFile()).contains("invalid header"))
+            throw new AssertionError("executable accepted as DLL");
+        Files.write(fs,windowsHeader(true,false));
         String complete=SteamLibrary.clientStatus(drive.toFile());
-        if(!complete.contains("steamclient.dll: present") || !complete.contains("steamwebhelper.exe: present"))
+        if(complete.contains("invalid header") || complete.contains("mismatch") || !complete.contains("steamclient.dll: present") || !complete.contains("steamwebhelper.exe: present"))
             throw new AssertionError("complete client report: "+complete);
         Files.writeString(steam.resolve("steamclient.dll"),"");
         if(!SteamLibrary.clientStatus(drive.toFile()).contains("steamclient.dll: empty"))

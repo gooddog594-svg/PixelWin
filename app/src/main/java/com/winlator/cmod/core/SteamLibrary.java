@@ -96,10 +96,19 @@ public final class SteamLibrary {
         String relative = drive.toPath().relativize(dir.toPath()).toString().replace('/', '\\');
         report.append("Steam folder: C:\\").append(relative).append("\n");
         File fs = filesystem(dir);
-        report.append("steamui.dll: ").append(fileState(ui));
-        report.append("\nbin\\FileSystem_stdio.dll: ").append(fileState(fs));
+        int clientMachine = machine(exe, false);
+        int uiMachine = machine(ui, true);
+        int fsMachine = machine(fs, true);
+        report.append("steam.exe: ").append(binaryState(exe, clientMachine));
+        report.append("\nsteamui.dll: ").append(binaryState(ui, uiMachine));
+        report.append("\nbin\\FileSystem_stdio.dll: ").append(binaryState(fs, fsMachine));
         if (!usable(ui) || !usable(fs))
             report.append("\nIf a DLL is missing or empty, let Steam finish updating or rerun Steam setup in this folder.");
+        else if (uiMachine == -1 || fsMachine == -1 || clientMachine == -1)
+            report.append("\nA file has an invalid or incomplete Windows header. Let Steam finish updating or rerun setup in this folder.");
+        else if (clientMachine > 0 && ((uiMachine > 0 && uiMachine != clientMachine)
+                || (fsMachine > 0 && fsMachine != clientMachine)))
+            report.append("\nDifferent CPU architectures detected. Check Wine errors for a 32/64-bit mismatch.");
         else
             report.append("\nIf loading fails, check Wine diagnostics for missing dependencies.");
         report.append("\nsteamclient.dll: ").append(fileState(child(dir, "steamclient.dll")));
@@ -107,6 +116,44 @@ public final class SteamLibrary {
         report.append("\nSteam package folder: ").append(packageState(dir));
         report.append("\nFile presence alone cannot confirm Steam works; some versions omit optional files.");
         return report.toString();
+    }
+
+    // Diagnostic only. A valid header does not prove a module can load.
+    // Read a few fields without mapping an entire client binary into memory.
+    private static int machine(File file, boolean dll) {
+        if (!usable(file)) return 0;
+        try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
+            if (in.readUnsignedShort() != 0x4d5a) return -1;
+            in.seek(60);
+            long offset = Integer.toUnsignedLong(Integer.reverseBytes(in.readInt()));
+            if (offset < 64 || offset + 26 > in.length()) return -1;
+            in.seek(offset);
+            if (in.readInt() != 0x50450000) return -1;
+            int cpu = Short.toUnsignedInt(Short.reverseBytes(in.readShort()));
+            int sections = Short.toUnsignedInt(Short.reverseBytes(in.readShort()));
+            in.seek(offset + 20);
+            int optionalSize = Short.toUnsignedInt(Short.reverseBytes(in.readShort()));
+            int flags = Short.toUnsignedInt(Short.reverseBytes(in.readShort()));
+            int magic = Short.toUnsignedInt(Short.reverseBytes(in.readShort()));
+            if (sections == 0 || optionalSize < 2 || offset + 24 + optionalSize + sections * 40L > in.length()
+                    || ((flags & 0x2000) != 0) != dll || (magic != 0x10b && magic != 0x20b)) return -1;
+            return cpu;
+        } catch (EOFException truncated) {
+            return -1;
+        } catch (IOException unavailable) {
+            return 0;
+        }
+    }
+
+    private static String binaryState(File file, int cpu) {
+        String state = fileState(file);
+        switch (cpu) {
+            case -1: return state + ", invalid header";
+            case 0x14c: return state + ", x86 (32-bit)";
+            case 0x8664: return state + ", x64 (64-bit)";
+            case 0xaa64: return state + ", ARM64";
+            default: return state;
+        }
     }
 
     // Updater downloads live here; a large or half-written package folder is

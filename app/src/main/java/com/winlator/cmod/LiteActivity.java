@@ -257,16 +257,7 @@ public final class LiteActivity extends AppCompatActivity {
             });
             if(installed){
                 action("Installed Steam games",false,this::games);
-                action("Steam troubleshooting",false,()->new AlertDialog.Builder(this)
-                    .setTitle("Steam startup diagnostics")
-                    .setMessage(com.winlator.cmod.core.SteamLibrary.clientStatus(drive(""))+
-                        "\nFree storage: "+drive("").getUsableSpace()/1000000+" MB"+
-                        "\n\nDiagnostic launch uses normal Steam settings even if safe mode is saved. If Steam shows an error, open the in-session Logs menu and inspect Wine errors. Logs may contain private paths or account details; review before sharing."+
-                        "\n\nSafe-mode launch also disables Steam's browser sandbox and GPU process, which are common Wine failure points. Use it to test startup, not as the everyday way to browse the store."+
-                        "\n\nSteam safe mode preference: "+(getSharedPreferences("output",0).getBoolean("steamSafeMode",false)?"On":"Off")+" (Configure).")
-                    .setNegativeButton("Close",null)
-                    .setNeutralButton("Safe-mode launch",(d,w)->launch("steam",true,true))
-                    .setPositiveButton("Diagnostic launch",(d,w)->launch("steam",true,false)).show());
+                action("Steam troubleshooting",false,this::showSteamReport);
                 action("Run Steam setup again",false,()->new AlertDialog.Builder(this)
                     .setTitle("Run Valve’s installer again?")
                     .setMessage("Use this if Steam setup was interrupted. Choose your existing Steam folder in the installer. Back up local saves first.")
@@ -388,6 +379,26 @@ public final class LiteActivity extends AppCompatActivity {
         menu.setOnMenuItemClickListener(item->{if(!busy)tasks[item.getItemId()-1].run();return true;});
         menu.show();
     }
+    private void showSteamReport(){
+        File driveC = drive("");
+        String[] report = new String[1];
+        task(()->report[0] = com.winlator.cmod.core.SteamLibrary.clientStatus(driveC)+
+                "\nFree storage: "+driveC.getUsableSpace()/1000000+" MB",()->{
+            status.setText("Steam file checks complete");
+            if (isFinishing() || !foreground) return;
+            new AlertDialog.Builder(this)
+                    .setTitle("Steam startup diagnostics")
+                    .setMessage(report[0]+
+                        "\n\nDiagnostic launch uses normal Steam settings even if safe mode is saved. If Steam shows an error, open the in-session Logs menu and inspect Wine errors. Logs may contain private paths or account details; review before sharing."+
+                        "\n\nSafe-mode launch also disables Steam's browser sandbox and GPU process, which are common Wine failure points. Use it to test startup, not as the everyday way to browse the store."+
+                        "\n\nSteam safe mode preference: "+(getSharedPreferences("output",0).getBoolean("steamSafeMode",false)?"On":"Off")+" (Configure).")
+                    .setNegativeButton("Close",null)
+                    .setNeutralButton("Safe-mode launch",(d,w)->launch("steam",true,true))
+                    .setPositiveButton("Diagnostic launch",(d,w)->launch("steam",true,false)).show();
+        });
+        status.setText("Checking Steam files…");
+    }
+
     private void showWineLog(){
         String[] report = new String[1];
         task(()->{
@@ -589,7 +600,7 @@ public final class LiteActivity extends AppCompatActivity {
         busy=true;((ScrollView)panel.getParent()).scrollTo(0,0);status.setText("Preparing files…");getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         new Thread(()->{
             try{work.run();runOnUiThread(()->{if(!isDestroyed()){busy=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);done.run();}});}
-            catch(Exception e){runOnUiThread(()->{if(!isDestroyed())error(e.toString());});}
+            catch(Exception e){runOnUiThread(()->{if(!isDestroyed())error(LiteRecovery.failureMessage(e));});}
         },"PixelWin IO").start();
     }
     void compactRuntime(){
@@ -635,9 +646,15 @@ public final class LiteActivity extends AppCompatActivity {
     void setup(android.net.Uri local){
         task(()->{
             File pack=RuntimeStore.file(this);
-            if(local!=null || !RuntimePack.verify(pack,RuntimeStore.SHA)){
+            ImageFs image=ImageFs.find(this);
+            if(local==null && RuntimePack.verify(pack,RuntimeStore.SHA)){
+                // The archive is already on disk, but extraction may still need space.
+                // Reconnecting an intact image requires no new extraction.
+                if (!image.isValid() || image.getVersion()<ImageFsInstaller.LATEST_VERSION || !intact(image))
+                    LiteRecovery.checkSpace(pack.getParentFile().getUsableSpace(),
+                            LiteRecovery.requiredSpace(false,RuntimePack.FULL,RuntimePack.FULL));
+            }else{
                 RuntimeStore.closeArchive();
-                ImageFs image=ImageFs.find(this);
                 boolean archiveOnly=false;
                 int savedId=getPreferences(0).getInt("lite",-1);
                 if(image.isValid() && image.getVersion()>=ImageFsInstaller.LATEST_VERSION && intact(image)){
@@ -646,8 +663,7 @@ public final class LiteActivity extends AppCompatActivity {
                     }
                 }
                 long needed=LiteRecovery.requiredSpace(archiveOnly,RuntimePack.FULL,local!=null?0:new File(pack.getPath()+".partial").length());
-                long missing=needed-pack.getParentFile().getUsableSpace();
-                if(missing>0)throw new IOException("Free another "+((missing+999999)/1000000)+" MB and retry.");
+                LiteRecovery.checkSpace(pack.getParentFile().getUsableSpace(),needed);
                 if(local==null){
                     Transfer.resume(new java.net.URL(RuntimeStore.URL),pack,RuntimePack.FULL,RuntimeStore.SHA,this::runtimeProgress);
                 }else{
@@ -716,6 +732,6 @@ public final class LiteActivity extends AppCompatActivity {
                 if(c!=null)getPreferences(0).edit().putInt("lite",c.id).apply();
                 if(!isDestroyed()){if(c==null)error("Windows files could not be installed. Check free space and retry setup.");else home();}
             });
-        }catch(Exception e){error(e.toString());}
+        }catch(Exception e){error(LiteRecovery.failureMessage(e));}
     }
 }
