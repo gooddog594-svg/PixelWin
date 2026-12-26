@@ -1,4 +1,5 @@
 import com.winlator.cmod.core.SteamLibrary;
+import com.winlator.cmod.core.StartupAttempt;
 import com.winlator.cmod.core.Transfer;
 import com.winlator.cmod.core.WineDrive;
 import java.nio.file.Files;
@@ -192,7 +193,14 @@ public class AndroidSmoke {
         Files.delete(regFile);
         System.out.println("Android rejected moved Steam suggestion and preserved saved location");
         check(SteamLibrary.startupHold(root, false) == null, "healthy client blocked");
+        int frames=StartupAttempt.DRAWN|StartupAttempt.HELPER|StartupAttempt.SETUP;
+        check(!StartupAttempt.setupReachedClient(root,"new","new",frames),"desktop dismissed setup");
+        frames|=StartupAttempt.CLIENT;
+        check(!StartupAttempt.setupReachedClient(root,"new","old",frames)
+            && StartupAttempt.setupReachedClient(root,"new","new",frames),"setup session isolation");
         Files.write(custom.resolve("SteamUI.dll"),new byte[0]);
+        check(!StartupAttempt.setupReachedClient(root,"new","new",frames),"empty DLL dismissed setup");
+        System.out.println("Android setup reminder survived generic frames, stale sessions and damaged UI");
         check(SteamLibrary.location(root).contains("Check steamui.dll · empty")
                 && SteamLibrary.startupHold(root,false)!=null,"empty UI file was not identified");
         Files.write(custom.resolve("SteamUI.dll"),dll);

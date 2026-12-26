@@ -406,7 +406,7 @@ public final class LiteActivity extends AppCompatActivity {
             action("Search C: for Steam",false,this::searchSteamDrive);
             action("Choose Steam location",false,this::chooseSteamLocation);
             action("Find Steam in other environments",false,this::findSteamEnvironments);
-            boolean pending=getPreferences(0).getBoolean("pendingSetup:"+lite.id,false);
+            boolean pending=setupPending(lite.id);
             String progress=Transfer.steamProgress(getCacheDir());
             if(installed)action("Open Steam",true,()->launch("steam",false,false,homeClient));
             else if(!pending){
@@ -414,9 +414,11 @@ public final class LiteActivity extends AppCompatActivity {
                 action(progress.isEmpty()?"Install Steam from Valve":"Resume Steam download",true,this::installSteam);
             }
             if(pending){
-                action("Resume Steam setup",true,this::installSteam);
+                row(installed?"A Steam installation was found. Try Open Steam to finish updating. Resume setup only if needed."
+                    :"Setup was started, but PixelWin has not confirmed a working Steam client. Check the install folder or resume setup.",14,GRAY);
+                action("Resume Steam setup",!installed,this::installSteam);
                 action("Dismiss setup reminder",false,()->{
-                    getPreferences(0).edit().remove("pendingSetup:"+lite.id).apply();
+                    clearSetupReminder(lite.id);
                     home();
                     status.setText("Reminder dismissed. Your installer and games are unchanged.");
                 });
@@ -606,9 +608,24 @@ public final class LiteActivity extends AppCompatActivity {
         menu.show();
     }
     private static final int STEAM_PICK=110;
+    private void clearSetupReminder(int id){
+        getPreferences(0).edit().remove("pendingSetup:"+id).remove("setupGeneration:"+id).apply();
+        getSharedPreferences("startup",0).edit().remove("setupSession:"+id).apply();
+    }
+
+    private boolean setupPending(int id){
+        SharedPreferences settings=getPreferences(0);
+        if(!settings.getBoolean("pendingSetup:"+id,false))return false;
+        SharedPreferences history=getSharedPreferences("startup",0);
+        if(!StartupAttempt.setupReachedClient(drive(""),settings.getString("setupGeneration:"+id,null),
+                history.getString("setupSession:"+id,null),history.getInt("steamWindows:"+id,0)))return true;
+        clearSetupReminder(id);
+        return false;
+    }
+
     private void steamSetupReady(boolean diagnostics){
-        // Keep recovery available if the process exits before Wine produces a window.
-        getPreferences(0).edit().putBoolean("pendingSetup:"+lite.id,true).apply();
+        getPreferences(0).edit().putBoolean("pendingSetup:"+lite.id,true)
+            .putString("setupGeneration:"+lite.id,java.util.UUID.randomUUID().toString()).apply();
         if(foreground && !isFinishing())launch("setup",diagnostics);
     }
     private void installSteam(){installSteam(false);}
@@ -865,10 +882,21 @@ public final class LiteActivity extends AppCompatActivity {
         startSession(target,diagnostics,safeMode,selectedClient);
     }
     private void startSession(String target,boolean diagnostics,boolean safeMode,File selectedClient){
-        if(SteamLibrary.steamSession(target))
+        String generation=null;
+        if(SteamLibrary.steamSession(target)){
+            SharedPreferences settings=getPreferences(0);
+            if(settings.getBoolean("pendingSetup:"+lite.id,false)){
+                generation=settings.getString("setupGeneration:"+lite.id,null);
+                if(generation==null){
+                    generation=java.util.UUID.randomUUID().toString();
+                    settings.edit().putString("setupGeneration:"+lite.id,generation).apply();
+                }
+            }
             getSharedPreferences("startup",0).edit().putLong("steamAttempt:"+lite.id,System.currentTimeMillis())
                 .remove("steamOwner:"+lite.id).remove("steamWindows:"+lite.id).remove("steamHints:"+lite.id).apply();
+        }
         startActivity(new Intent(this,XServerDisplayActivity.class).putExtra("container_id",lite.id).putExtra("pixelwin",target).putExtra("steam_diagnostics",diagnostics).putExtra("steam_safe_mode",safeMode)
+            .putExtra("setup_generation",generation)
             .putExtra("expected_steam_client",selectedClient==null?null:selectedClient.getAbsolutePath()));
     }
     private static String profileLabel(int i){

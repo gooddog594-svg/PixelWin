@@ -1,4 +1,4 @@
-# PixelWin 0.1.79-dev · experimental ARM64 build
+# PixelWin 0.1.80-dev · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. The launcher is tested on an Android 17 emulator without ARM guest libraries. A physical Pixel 8a, Wine, Steam sign-in and game launches still need device testing. Do not rely on the preview for important files or Steam credentials.
 
@@ -36,7 +36,7 @@ If Wine exits with a nonzero code during the first minute, PixelWin checks its e
 
 Pinned games use the currently selected Windows environment. A missing shortcut record shows a message so you can pin the game again. If Lite setup or repair is required, tap the shortcut again after completion.
 
-The game list and pinned shortcuts recognise mixed-case manifest filenames. If a game goes missing, check the reported drive, manifest or game folder. Reconnect storage before rescanning. If Steam moves between selection and startup, PixelWin stops and asks you to check its location. An interrupted Steam setup can be resumed from the launcher when Wine closes before showing an application window.
+The game list and pinned shortcuts recognise mixed-case manifest filenames. If a game goes missing, check the reported drive, manifest or game folder. Reconnect storage before rescanning. If Steam moves between selection and startup, PixelWin stops and asks you to check its location. If setup stalls, **Resume Steam setup** remains available after a desktop, installer or WebHelper window appears. PixelWin clears the reminder when it has seen a Steam client window and a frame in a matching session and the selected client and UI library pass file checks. This does not verify sign-in. You can also dismiss the reminder manually.
 
 ## Developer checks
 

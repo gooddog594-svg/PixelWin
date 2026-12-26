@@ -272,7 +272,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     attempt.encode(StartupAttempt.Step.WINDOWS));
             if(com.winlator.cmod.core.SteamLibrary.steamSession(target)){
                 steamEnvironment=id;
-                edit.putString("steamOwner:"+id,attempt.token).putInt("steamWindows:"+id,0)
+                edit.putString("setupSession:"+id,getIntent().getStringExtra("setup_generation"))
+                    .putString("steamOwner:"+id,attempt.token).putInt("steamWindows:"+id,0)
                     .putLong("steamAttempt:"+id,attempt.started).remove("steamHints:"+id);
                 observeSteamWindows=true;
             }
@@ -809,12 +810,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                         recordSteamWindow(StartupAttempt.DRAWN);
                         observeWindowClass(window);
                         finishAttempt();
-                        if ("setup".equals(getIntent().getStringExtra("pixelwin"))) {
-                            int setupId = getIntent().getIntExtra("container_id", 0);
-                            // Activity.getPreferences uses its local class name as the file name.
-                            if (setupId > 0) getSharedPreferences(LiteActivity.class.getSimpleName(), 0)
-                                    .edit().remove("pendingSetup:" + setupId).apply();
-                        }
                         routeHandler.removeCallbacks(checkFirstFrame);
                         routeHandler.post(() -> { if (timeoutDialog != null) timeoutDialog.dismiss(); });
                         preloaderDialog.closeOnUiThread();

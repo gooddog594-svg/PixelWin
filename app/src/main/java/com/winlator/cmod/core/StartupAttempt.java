@@ -45,6 +45,13 @@ public final class StartupAttempt {
         return result.toString();
     }
 
+    // A Wine desktop or installer frame may precede an interrupted setup.
+    public static boolean setupReachedClient(java.io.File drive,String pending,String session,int flags) {
+        return pending!=null && !pending.isEmpty() && pending.equals(session)
+            && (flags & (DRAWN|CLIENT))==(DRAWN|CLIENT)
+            && SteamLibrary.savedIssue(drive).isEmpty() && SteamLibrary.hasUI(drive);
+    }
+
     public static String sessionReport(int flags,String summary) {
         String report=windowReport(flags);
         if(summary==null || summary.isEmpty())return report;

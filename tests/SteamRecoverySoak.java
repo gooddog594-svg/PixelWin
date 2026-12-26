@@ -89,6 +89,15 @@ public class SteamRecoverySoak {
                     throw new AssertionError("accepted launch arguments");
                 } catch(java.io.IOException expected) {}
                 check(exe.toFile().equals(SteamLibrary.client(c.toFile())),cycle,"rejected edit changed location");
+                String generation="setup-"+cycle;
+                int windows=StartupAttempt.DRAWN|StartupAttempt.SETUP|StartupAttempt.HELPER;
+                check(!StartupAttempt.setupReachedClient(c.toFile(),generation,generation,windows),
+                        cycle,"helper completed setup");
+                windows|=StartupAttempt.CLIENT;
+                check(!StartupAttempt.setupReachedClient(c.toFile(),generation,"older",windows),
+                        cycle,"previous setup cleared new reminder");
+                check(StartupAttempt.setupReachedClient(c.toFile(),generation,generation,windows),
+                        cycle,"healthy setup not recognised");
                 String id=Integer.toString(random.nextInt(999999)+1);
                 Path manifest=apps.resolve((random.nextBoolean()?"AppManifest_":"appmanifest_")+id+".AcF");
                 String body="\"appid\" \""+id+"\"\n\"name\" \"My Game\"\n\"StateFlags\" \"4\"\n\"installdir\" \"My Game\"\n";
@@ -141,6 +150,8 @@ public class SteamRecoverySoak {
                 Files.write(exe,new byte[0]);
                 check(SteamLibrary.registryAlternatives(c.toFile()).isEmpty(),cycle,"empty client suggested");
                 check(SteamLibrary.startupHold(c.toFile(),false)!=null,cycle,"empty client");
+                check(!StartupAttempt.setupReachedClient(c.toFile(),generation,generation,windows),
+                        cycle,"empty client cleared setup reminder");
                 Files.write(exe,SteamTest.fixture(true));
                 SteamLibrary.launch(c.toFile(),"game:"+id,false,exe.toAbsolutePath().toString());
                 check(SteamLibrary.startupHold(c.toFile(),false)==null,cycle,"client recovery");
