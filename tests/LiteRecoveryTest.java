@@ -13,7 +13,20 @@ public class LiteRecoveryTest {
             Files.createDirectories(base.resolve(".wine/drive_c/windows"));
             if(!LiteRecovery.candidate(root,"proton-9.0-arm64ec")
                 || LiteRecovery.candidate(root,"proton-9.0-x86_64"))throw new AssertionError();
+            String original=LiteRecovery.importDestination(root,7,110);
+            if(original==null || !original.equals(LiteRecovery.importDestination(root,7,110))
+                || original.equals(LiteRecovery.importDestination(root,8,110))
+                || original.equals(LiteRecovery.importDestination(root,7,7)))throw new AssertionError("picker identity");
+            Path drive=base.resolve(".wine/drive_c"), old=base.resolve(".wine/old");
+            Files.move(drive,old);
+            Files.createSymbolicLink(drive,old);
+            if(LiteRecovery.importDestination(root,7,110)!=null)throw new AssertionError("linked picker target");
+            Files.delete(drive);
+            Files.createDirectories(drive.resolve("windows"));
+            if(original.equals(LiteRecovery.importDestination(root,7,110)))throw new AssertionError("replaced drive");
             Files.delete(base.resolve(".container"));
+            if(LiteRecovery.importDestination(root,7,110)!=null)throw new AssertionError("removed environment");
+            System.out.println("Import destination protected across switch, replacement, link and removal");
             if(LiteRecovery.usable(root))throw new AssertionError();
             long size=699660031L;
             if(LiteRecovery.requiredSpace(true,size,100)!=size+64000000L-100

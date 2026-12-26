@@ -39,6 +39,8 @@ public final class LiteActivity extends AppCompatActivity {
     Container lite;
     private static final String GAME_ACTION="com.winlator.cmod.OPEN_PINNED_GAME";
     private String pendingGame;
+    private String pendingDestination;
+    private String importNotice;
     private boolean shortcutRequested;
     private boolean foreground;
     boolean busy;
@@ -67,6 +69,7 @@ public final class LiteActivity extends AppCompatActivity {
     }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
+        if(b!=null)pendingDestination=b.getString("importDestination");
         firstLaunch = b == null && Intent.ACTION_MAIN.equals(getIntent().getAction())
                 && !getIntent().getBooleanExtra("pixelwin_return_to_launcher",false);
         if(b==null)readGameShortcut(getIntent());
@@ -134,6 +137,14 @@ public final class LiteActivity extends AppCompatActivity {
 
     private void showLauncher(){
         if(!busy) home();
+        if(importNotice!=null){
+            status.setText(importNotice);
+            importNotice=null;
+            firstLaunch=false;
+            pendingGame=null;
+            shortcutRequested=false;
+            return;
+        }
         if(shortcutRequested){
             shortcutRequested=false;
             String id=pendingGame;
@@ -427,14 +438,7 @@ public final class LiteActivity extends AppCompatActivity {
                 .setTitle("Choose Valve’s installer")
                 .setMessage("Only the supported Valve installer will pass verification. Steam still needs internet to update. For repairs, back up saves and choose the existing Steam folder.")
                 .setNegativeButton("Cancel",null)
-                .setPositiveButton("Choose file",(d,w)->{
-                    try {
-                        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                            .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),STEAM_PICK);
-                    } catch(ActivityNotFoundException | SecurityException e){
-                        status.setText("File picker unavailable. Use the Steam download instead.");
-                    }
-                }).show());
+                .setPositiveButton("Choose file",(d,w)->pickProgram(STEAM_PICK)).show());
             if(installed) action("Installed Steam games",false,this::games);
             {
                 action("Steam troubleshooting",false,()->steamDiagnostics(homeClient));
@@ -500,7 +504,7 @@ public final class LiteActivity extends AppCompatActivity {
                 }
             },()->launch("probe")));
 
-            action("Import and run an EXE",false,()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),7));
+            action("Import and run an EXE",false,()->pickProgram(EXE_PICK));
             if(drive("PixelWin.exe").isFile())action("Run last imported EXE",false,()->launch("import"));
             action("Game shortcuts",false,()->manager(R.id.main_menu_shortcuts));
             row("CONFIGURE",13,MINT).setLetterSpacing(.12f);
@@ -607,7 +611,41 @@ public final class LiteActivity extends AppCompatActivity {
         menu.setOnMenuItemClickListener(item->{if(!busy)tasks[item.getItemId()-1].run();return true;});
         menu.show();
     }
-    private static final int STEAM_PICK=110;
+    private static final int STEAM_PICK=110, EXE_PICK=7;
+
+    private String importDestination(int request) {
+        if(lite==null || getPreferences(0).getInt("lite",-1)!=lite.id)return null;
+        return LiteRecovery.importDestination(lite.getRootDir(),lite.id,request);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putString("importDestination",pendingDestination);
+        super.onSaveInstanceState(state);
+    }
+
+    private void pickProgram(int request){
+        pendingDestination=importDestination(request);
+        if(pendingDestination==null){
+            error("Windows environment unavailable. Check startup files and try again.");
+            return;
+        }
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),request);
+        } catch(ActivityNotFoundException | SecurityException unavailable){
+            pendingDestination=null;
+            status.setText("File picker unavailable. Check Android’s Files app.");
+        }
+    }
+
+    private boolean sameDestination(int request,String expected){
+        if(expected!=null && expected.equals(importDestination(request)))return true;
+        String note="The Windows environment changed or is unavailable. Check the selected environment and choose the file again.";
+        if(!foreground)importNotice=note;
+        home();
+        status.setText(note);
+        return false;
+    }
     private void clearSetupReminder(int id){
         getPreferences(0).edit().remove("pendingSetup:"+id).remove("setupGeneration:"+id).apply();
         getSharedPreferences("startup",0).edit().remove("setupSession:"+id).apply();
@@ -919,8 +957,13 @@ public final class LiteActivity extends AppCompatActivity {
         super.onActivityResult(code,result,data);
         // Android may restore a picker result before the first onResume.
         if(result==RESULT_OK && panel==null) home();
-        if(code==STEAM_PICK && result==RESULT_OK && data!=null && data.getData()!=null){
-            if(lite==null){status.setText("Set up Lite before installing Steam.");return;}
+        String expected=pendingDestination;
+        if(code==STEAM_PICK || code==EXE_PICK){
+            pendingDestination=null;
+            if(result!=RESULT_OK || data==null || data.getData()==null)return;
+            if(!sameDestination(code,expected))return;
+        }
+        if(code==STEAM_PICK){
             File target=drive("SteamSetup.exe");
             task(()->{
                 try(InputStream in=getContentResolver().openInputStream(data.getData())){
@@ -928,7 +971,7 @@ public final class LiteActivity extends AppCompatActivity {
                     Transfer.copy(in,target,Transfer.STEAM_BYTES,Transfer.STEAM_HASH,this::progress);
                 }
             },()->{
-                steamSetupReady(false);
+                if(sameDestination(code,expected))steamSetupReady(false);
             });
             return;
         }
@@ -947,13 +990,21 @@ public final class LiteActivity extends AppCompatActivity {
             },()->status.setText("Exported measurements"));
             return;
         }
-        if(code!=7||result!=RESULT_OK||data==null||data.getData()==null||lite==null)return;
-        new AlertDialog.Builder(this).setTitle("Run this program?").setMessage("This replaces the last imported EXE. It can access your Lite files, including Steam data. Only continue if you trust it.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Run",(d,w)->task(()->{
-                try(InputStream stream=getContentResolver().openInputStream(data.getData())){
-                    Transfer.copy(stream,drive("PixelWin.exe"),4L<<30,null,this::progress);
-                }
-            },()->launch("import"))).show();
+        if(code!=EXE_PICK)return;
+        new AlertDialog.Builder(this).setTitle("Run this program in environment #"+lite.id+"?")
+            .setMessage("This replaces the last imported EXE. It can access your Lite files, including Steam data. Only continue if you trust it.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Run",(d,w)->{
+                if(!sameDestination(code,expected))return;
+                File target=drive("PixelWin.exe");
+                task(()->{
+                    try(InputStream stream=getContentResolver().openInputStream(data.getData())){
+                        if(stream==null)throw new IOException("Cannot read the selected Windows program.");
+                        Transfer.copy(stream,target,4L<<30,null,this::progress);
+                    }
+                },()->{
+                    if(sameDestination(code,expected))launch("import");
+                });
+            }).show();
     }
     interface Work {void run() throws Exception;}
     void runtimeProgress(long bytes){

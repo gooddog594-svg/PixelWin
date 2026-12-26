@@ -164,6 +164,12 @@ public class AndroidSmoke {
         check(Files.isSameFile(obstruction,blockedHome.resolve(".wine/drive_c")),"retry failed to create C:");
         WineDrive.activate(home.toFile(),"xuser");
         System.out.println("Android preserved previous home on blocked C: and switched after retry");
+        Files.write(home.resolve(".container"),new byte[]{123,125});
+        String dest=com.winlator.cmod.core.LiteRecovery.importDestination(home.toFile(),7,110);
+        check(dest!=null && dest.equals(com.winlator.cmod.core.LiteRecovery.importDestination(home.toFile(),7,110))
+            && !dest.equals(com.winlator.cmod.core.LiteRecovery.importDestination(home.toFile(),8,110)),
+            "document picker environment mismatch");
+        System.out.println("Android import destination stays bound to the selected environment");
         File root = drive.toFile();
         Path custom = Files.createDirectories(drive.resolve("My Games/Valve"));
         Path exe = Files.write(custom.resolve("Steam.exe"), fixture(false));
