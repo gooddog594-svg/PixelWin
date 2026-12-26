@@ -1,4 +1,4 @@
-# PixelWin 0.1.87-dev · experimental ARM64 build
+# PixelWin 0.1.88-dev · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. The launcher is tested on an Android 17 emulator without ARM guest libraries. A physical Pixel 8a, Wine, Steam sign-in and game launches still need device testing. Do not rely on the preview for important files or Steam credentials.
 
@@ -12,7 +12,7 @@ Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. N
 
 Wine log summaries also recognise loader errors for Windows programs and DLLs. An access error, a missing entry point and a DLL that failed to initialise have different causes. A named executable can be the program affected by a missing dependency. Check the surrounding log lines before replacing files.
 
-**Check startup files** lists each missing, empty, linked or differently sized file among eight stock FEX, DXVK, Vulkan and desktop files after first boot. Custom component settings skip that comparison. Startup leaves nonempty custom edits alone when no installation is needed.
+After first boot, **Check startup files** checks eight stock FEX, DXVK, Vulkan and desktop files by size and SHA-256. Custom component settings skip this comparison. If **Repair files** appears first, review those six startup files and run the check again after repair. When available, choose **Repair components** to review the affected files. Back up custom edits first. Confirming **Restore** replaces only the listed files from the verified local archive. Graphics wrapper files are shared across environments. Missing parent folders, links and changes during review stop the repair. All replacements are verified before installation. Each file is replaced separately. If interrupted, check again to see what remains.
 
 **Check startup files** also compares six installed Wine and Linux files against their original SHA-256 checksums when the current Lite runtime passes the basic file checks. If a same-size file changed, review the list and select **Repair files → Restore** to use the verified local archive. This replaces custom edits to those files. Save custom changes separately first.
 
@@ -47,6 +47,8 @@ Pinned games use the currently selected Windows environment. A missing shortcut 
 The game list and pinned shortcuts recognise mixed-case manifest filenames. If a game goes missing, check the reported drive, manifest or game folder. Reconnect storage before rescanning. If Steam moves between selection and startup, PixelWin stops and asks you to check its location. If setup stalls, **Resume Steam setup** remains available after a desktop, installer or WebHelper window appears. PixelWin clears the reminder when it has seen a Steam client window and a frame in a matching session and the selected client and UI library pass file checks. This does not verify sign-in. You can also dismiss the reminder manually.
 
 ## Developer checks
+
+With runtime checks enabled, the emulator restores all eight verified components, then repairs a one-byte change in `winhandler.exe`. The x86 emulator uses XZ copies of the four original tar streams to test file selection, validation and replacement. It cannot test ARM Zstd loading or run the Windows desktop.
 
 The emulator checks Steam discovery and the selected installation on a 1080 × 2400 display at 420 dpi. It also covers the longer setup and recovery flows on a taller test layout. The emulator job uses a separate test APK signed only for the disposable emulator. It creates a synthetic environment with an interrupted Steam setup, a registry suggestion and two game records. UI automation checks the review dialog, saved location, reminder dismissal, cold start and game library rescan. The test data contains no runnable guest code. The test APK is never included in the app download.
 

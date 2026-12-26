@@ -53,6 +53,41 @@ public class AndroidSmoke {
         System.out.println("Android restored all six files from original runtime archives and preserved the save");
     }
 
+    private static void checkComponents(File fixtures)throws Exception{
+        File image=new File(fixtures,"component-image");
+        File env=new File(image,"home/xuser-5");
+        Path windows=env.toPath().resolve(".wine/drive_c/windows");
+        Files.createDirectories(windows.resolve("system32"));
+        Files.createDirectories(windows.resolve("syswow64"));
+        Files.createDirectories(image.toPath().resolve("usr/lib"));
+        Files.createDirectories(image.toPath().resolve("usr/share/vulkan/icd.d"));
+        Path save=Files.write(env.toPath().resolve("keep.sav"),new byte[]{1,2,3});
+        // Exercise Android tar selection, validation and moves. XZ is used only in this test.
+        java.lang.reflect.Method extract=Class.forName("com.winlator.cmod.core.TarCompressorUtils")
+                .getMethod("extractStartupFiles",java.io.InputStream.class,File.class,java.util.Map.class);
+        try(java.util.zip.ZipFile data=new java.util.zip.ZipFile(new File(fixtures,"components.zip"))){
+            com.winlator.cmod.core.RuntimeRepair.Extractor verified=(asset,stage,targets)->{
+                try(java.io.InputStream stream=data.getInputStream(data.getEntry(asset+".xz"))){
+                    return (Boolean)extract.invoke(null,stream,stage,targets);
+                }catch(ReflectiveOperationException failure){throw new java.io.IOException(asset,failure);}
+            };
+            com.winlator.cmod.core.ComponentRepair plan=com.winlator.cmod.core.ComponentRepair.inspect(image,env);
+            check(plan.available() && plan.includesSharedGraphics() && plan.restore(verified)==8,"stock repair");
+            Path client=windows.resolve("winhandler.exe");
+            try(java.io.RandomAccessFile edited=new java.io.RandomAccessFile(client.toFile(),"rw")){
+                int old=edited.read();
+                edited.seek(0);
+                edited.write(old^1);
+            }
+            plan=com.winlator.cmod.core.ComponentRepair.inspect(image,env);
+            check(plan.report().contains("winhandler.exe — SHA-256 mismatch")
+                && !plan.includesSharedGraphics() && plan.restore(verified)==1,"same-size desktop repair");
+        }
+        check(com.winlator.cmod.core.ComponentRepair.inspect(image,env).report().isEmpty()
+            && java.util.Arrays.equals(Files.readAllBytes(save),new byte[]{1,2,3}),"component restore damage");
+        System.out.println("Android restored all eight stock components and repaired one changed desktop file with XZ fixtures");
+    }
+
     public static void main(String[] args) throws Exception {
         Path handoff=new File(args[0],"boot-record").toPath();
         if(args.length==2 && "--write-stage".equals(args[1])){
@@ -67,6 +102,7 @@ public class AndroidSmoke {
                 && recovered.report().contains("Starting Windows services"),"different process");
         System.out.println("Android recovered a previous process startup step");
         if(args.length>1) {
+            checkComponents(new File(args[0]));
             File stock = new File(args[1]);
             checkArchive(stock,new File(args[0],"image"));
             String hash="a106e46f3da92263df269fcd1e2b4712b3a35f89e0aaa202e2b6821ab64a1fda";

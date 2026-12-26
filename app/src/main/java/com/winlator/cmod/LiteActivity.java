@@ -14,6 +14,7 @@ import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.core.StartupCheck;
 import com.winlator.cmod.core.StartupAttempt;
 import com.winlator.cmod.core.RuntimeRepair;
+import com.winlator.cmod.core.ComponentRepair;
 import com.winlator.cmod.core.TarCompressorUtils;
 import com.winlator.cmod.core.DefaultVersion;
 import com.winlator.cmod.core.RuntimeStore;
@@ -1085,8 +1086,50 @@ public final class LiteActivity extends AppCompatActivity {
                     count[0]=repairStartupFiles(image,true);
                 },()->{
                     home();
-                    status.setText("Restored "+count[0]+" startup files. All six checksums verified.");
+                    status.setText("Restored "+count[0]+" startup files. All six checksums verified. Run Check startup files again to review Windows components.");
                 });
+            }).show();
+    }
+
+    private boolean stockLiteComponents(Container current){
+        return current!=null && LiteRecovery.candidate(current.getRootDir(),current.getWineVersion()) && "fexcore".equalsIgnoreCase(current.getEmulator())
+                && DefaultVersion.FEXCORE.equals(current.getFEXCoreVersion())
+                && "wrapper".equalsIgnoreCase(current.getGraphicsDriver())
+                && "dxvk".equalsIgnoreCase(current.getDXWrapper())
+                && current.getDXWrapperConfig()!=null
+                && java.util.Arrays.asList(current.getDXWrapperConfig().split(",")).contains("version="+DefaultVersion.DXVK);
+    }
+
+    private void confirmComponents(int selected,ComponentRepair plan){
+        new AlertDialog.Builder(this).setTitle("Restore Windows files in #"+selected+"?")
+            .setMessage(plan.report()+"\n\nRestore only these files from the saved runtime? This replaces custom edits to the listed files. Back up changes you need first."
+                +(plan.includesSharedGraphics()?"\n\nThe listed graphics files are shared by other environments.":""))
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Restore",(dialog,which)->{
+                int[] count={0};
+                task(()->{
+                    ImageFs image=ImageFs.find(this);
+                    if(!RuntimePack.verify(RuntimeStore.file(this),RuntimeStore.SHA))
+                        throw new IOException("Use Check runtime archive to replace the saved file first.");
+                    Container current=new ContainerManager(this).getContainerById(selected);
+                    if(selected!=getPreferences(0).getInt("lite",-1) || !stockLiteComponents(current)
+                        || current.getExtra("appVersion").isEmpty()
+                        || !plan.matches(image.getRootDir(),current.getRootDir())
+                        || !image.isValid() || image.getVersion()!=ImageFsInstaller.LATEST_VERSION)
+                        throw new IOException("Windows environment changed. Check startup files again.");
+                    RuntimeStore.closeArchive();
+                    count[0]=plan.restore((asset,stage,targets)->{
+                        try(InputStream source=RuntimeStore.open(this,asset)){
+                            return TarCompressorUtils.extractComponentFiles(source,stage,targets);
+                        }catch(LinkageError unavailable){
+                            throw new IOException("Cannot open the compressed component archive.",unavailable);
+                        }
+                    });
+                },()->{
+                    home();
+                    notice("Restored "+count[0]+(count[0]==1?" file":" files")+". All eight Windows component checksums verified.");
+                },"Windows component repair failed");
+                status.setText("Checking the saved runtime and reviewed Windows files…");
             }).show();
     }
 
@@ -1096,17 +1139,15 @@ public final class LiteActivity extends AppCompatActivity {
         ImageFs image=ImageFs.find(this);
         String[] report=new String[1];
         String[] changed={""};
+        ComponentRepair[] components=new ComponentRepair[1];
         task(()->{
             Container current=selected>0?new ContainerManager(this).getContainerById(selected):null;
-            boolean bundled=current!=null && "fexcore".equalsIgnoreCase(current.getEmulator())
-                && DefaultVersion.FEXCORE.equals(current.getFEXCoreVersion())
-                && "wrapper".equalsIgnoreCase(current.getGraphicsDriver())
-                && "dxvk".equalsIgnoreCase(current.getDXWrapper())
-                && current.getDXWrapperConfig()!=null
-                && java.util.Arrays.asList(current.getDXWrapperConfig().split(",")).contains("version="+DefaultVersion.DXVK);
+            boolean bundled=stockLiteComponents(current);
+            boolean firstBoot=current!=null && current.getExtra("appVersion").isEmpty();
+            if(bundled && !firstBoot)
+                components[0]=ComponentRepair.inspect(image.getRootDir(),current.getRootDir());
             String check=StartupCheck.inspect(image.getRootDir(),current==null?null:current.getRootDir(),
-                bundled,current!=null && current.getExtra("appVersion").isEmpty(),
-                current!=null && getPreferences(0).getBoolean("pendingSetup:"+selected,false));
+                bundled,firstBoot,current!=null && getPreferences(0).getBoolean("pendingSetup:"+selected,false),components[0]);
             if(image.isValid() && image.getVersion()==ImageFsInstaller.LATEST_VERSION && intact(image)){
                 changed[0]=StartupCheck.integrityIssues(image.getRootDir());
                 check+="\n\n"+(changed[0].isEmpty()?"Six startup files verified by SHA-256":
@@ -1145,6 +1186,8 @@ public final class LiteActivity extends AppCompatActivity {
                 });
             if(lite==null)dialog.setPositiveButton("Lite setup",(d,w)->setupOptions());
             else if(!changed[0].isEmpty())dialog.setPositiveButton("Repair files",(d,w)->confirmStartupRepair(changed[0]));
+            else if(lite.id==selected && components[0]!=null && components[0].available())
+                dialog.setPositiveButton("Repair components",(d,w)->confirmComponents(selected,components[0]));
             else if(lite.id==selected && !steamInstalled())dialog.setPositiveButton("Search C:",(d,w)->searchSteamDrive());
             dialog.show();
         });

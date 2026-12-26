@@ -150,6 +150,11 @@ public abstract class TarCompressorUtils {
         return extract(Type.XZ, source, stage, null, new java.util.HashMap<>(targets));
     }
 
+    public static boolean extractComponentFiles(InputStream source, File stage, java.util.Map<String,File> targets) {
+        if (targets.isEmpty()) return true;
+        return extract(Type.ZSTD, source, stage, null, new java.util.HashMap<>(targets));
+    }
+
     public static boolean extract(Type type, InputStream source, File destination) {
         return extract(type, source, destination, null);
     }

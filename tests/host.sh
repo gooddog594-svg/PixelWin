@@ -6,7 +6,7 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 core=app/src/main/java/com/winlator/cmod/core
 sources=(
-    Callback LaunchMonitor LiteRecovery SaveBackup OutputScale RuntimeFiles RuntimePack RuntimeRepair
+    Callback ComponentRepair LaunchMonitor LiteRecovery SaveBackup OutputScale RuntimeFiles RuntimePack RuntimeRepair
     StartupAttempt StartupCheck SteamLibrary Transfer WineDrive WineLog WineProcesses
 )
 files=()

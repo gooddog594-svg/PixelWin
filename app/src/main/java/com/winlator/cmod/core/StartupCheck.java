@@ -128,6 +128,13 @@ public final class StartupCheck {
     }
 
     public static String inspect(File image, File environment, boolean bundled, boolean firstBoot, boolean pendingSetup) {
+        ComponentRepair review=bundled && !firstBoot && LiteRecovery.usable(environment)
+            ? ComponentRepair.inspect(image,environment) : null;
+        return inspect(image,environment,bundled,firstBoot,pendingSetup,review);
+    }
+
+    public static String inspect(File image,File environment,boolean bundled,boolean firstBoot,
+                                 boolean pendingSetup,ComponentRepair review) {
         StringBuilder out = new StringBuilder();
         if (image.isDirectory()) {
             String issues = runtimeIssues(image);
@@ -142,15 +149,16 @@ public final class StartupCheck {
 
         File prefix = new File(environment, ".wine");
         File drive = new File(prefix, "drive_c");
-        File windows = new File(drive, "windows");
         out.append("\n").append(mapping(prefix, drive));
         if (firstBoot) {
             out.append("\nExtra Windows components are installed at first launch.");
         } else if (bundled) {
-            String issues=RuntimeFiles.bundledIssues(image,environment);
-            out.append(issues.isEmpty() ? "\nBundled Windows components · eight file sizes checked"
+            if(review==null || !review.matches(image,environment))throw new IllegalArgumentException("Check the selected environment.");
+            String issues=review.report();
+            out.append(issues.isEmpty() ? "\nEight bundled Windows files verified by SHA-256"
                 : "\nBundled Windows components need attention\n"+issues
-                  +"\nLaunch the desktop to retry missing files. Check custom changes before restoring altered files.");
+                  +(review.available()?"\nReview any custom edits before restoring the original files."
+                    :"\nCheck missing or linked folders and permissions. Launch the desktop to retry setup."));
         } else {
             out.append("\nCustom component selection · bundled checks skipped.");
         }

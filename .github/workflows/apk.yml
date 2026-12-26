@@ -146,7 +146,7 @@ jobs:
           # Compile against source signatures, then load only the APK implementations on ART.
           core=app/src/main/java/com/winlator/cmod/core
           mkdir -p smoke
-          javac --release 17 -d smoke tests/AndroidSmoke.java "$core"/{SaveBackup,StartupAttempt,LaunchMonitor,Callback,SteamLibrary,WineDrive,StartupCheck,RuntimeRepair,RuntimePack,Transfer,LiteRecovery,RuntimeFiles}.java
+          javac --release 17 -d smoke tests/AndroidSmoke.java "$core"/{ComponentRepair,SaveBackup,StartupAttempt,LaunchMonitor,Callback,SteamLibrary,WineDrive,StartupCheck,RuntimeRepair,RuntimePack,Transfer,LiteRecovery,RuntimeFiles}.java
           d8 --min-api 34 --output smoke.zip smoke/AndroidSmoke.class
           adb push smoke.zip /data/local/tmp/pixelwin-smoke.zip
           adb shell chmod 444 /data/local/tmp/pixelwin-smoke.zip
@@ -160,10 +160,15 @@ jobs:
             echo "a106e46f3da92263df269fcd1e2b4712b3a35f89e0aaa202e2b6821ab64a1fda  $RUNNER_TEMP/runtime.apk" | sha256sum -c
             runtime=/data/local/tmp/pixelwin-stock.zip
             adb push "$RUNNER_TEMP/runtime.apk" "$runtime"
+            python3 tests/component_fixture.py "$RUNNER_TEMP/runtime.apk" "$RUNNER_TEMP/components.zip"
+            adb push "$RUNNER_TEMP/components.zip" /data/local/tmp/pixelwin-fixtures/components.zip
           fi
           adb shell "CLASSPATH=/data/local/tmp/pixelwin-smoke.zip:$apk app_process /system/bin AndroidSmoke /data/local/tmp/pixelwin-fixtures --write-stage"
           adb shell "CLASSPATH=/data/local/tmp/pixelwin-smoke.zip:$apk app_process /system/bin AndroidSmoke /data/local/tmp/pixelwin-fixtures $runtime" | tee smoke.log
-          if [ -n "$runtime" ]; then grep -F "Android compact runtime verified" smoke.log; fi
+          if [ -n "$runtime" ]; then
+            grep -F "Android compact runtime verified" smoke.log
+            grep -F "Android restored all eight stock components" smoke.log
+          fi
           grep -F 'Android APK Steam selection' smoke.log
           # A test-only instrumentation package shares the emulator's temporary signing key.
           sdk="$ANDROID_HOME/platforms/android-35/android.jar"
