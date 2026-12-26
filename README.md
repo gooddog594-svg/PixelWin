@@ -1,4 +1,4 @@
-# PixelWin 0.1.81-dev · experimental ARM64 build
+# PixelWin 0.1.82-dev · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. The launcher is tested on an Android 17 emulator without ARM guest libraries. A physical Pixel 8a, Wine, Steam sign-in and game launches still need device testing. Do not rely on the preview for important files or Steam credentials.
 
@@ -13,6 +13,12 @@ Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. N
 Wine log summaries also recognise loader errors for Windows programs and DLLs. An access error, a missing entry point and a DLL that failed to initialise have different causes. A named executable can be the program affected by a missing dependency. Check the surrounding log lines before replacing files.
 
 **Check startup files** also compares six installed Wine and Linux files against their original SHA-256 checksums when the current Lite runtime passes the basic file checks. If a same-size file changed, review the list and select **Repair files → Restore** to use the verified local archive. This replaces custom edits to those files. Save custom changes separately first.
+
+## Local game saves
+
+Close the game first. In Lite choose **Local game saves → Back up**, select a folder and choose a private location in Android’s file picker. PixelWin checks the files in the ZIP, then reads back the exported document and compares its SHA-256 digest. Use **Check or restore** to review a backup without changing files. Confirm **Restore** to create a missing save folder in the selected environment. PixelWin refuses to replace existing folders and checks that the ZIP still matches what you reviewed.
+
+This covers individual local folders in `users/xuser/Saved Games`, `users/xuser/Documents/My Games` and the selected Steam client’s `userdata/<account>/<app>/remote`. For Steam restores the same account folder must already exist. No Steam Cloud operations are performed. Linked folders, other save locations, game installs, settings outside the chosen folder and empty directories are excluded. Maximum 4,096 files, 16 levels and 256 MiB per backup. ZIPs are unencrypted and may include account numbers and private save data. Keep originals until you check the backup. If a broken runtime leaves the local environment intact, **Back up saves before repair** is available from setup.
 
 ## Recovering a download or Steam location
 

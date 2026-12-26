@@ -171,6 +171,21 @@ public class AndroidSmoke {
             "document picker environment mismatch");
         System.out.println("Android import destination stays bound to the selected environment");
         File root = drive.toFile();
+        Path saves=Files.createDirectories(drive.resolve("users/xuser/Saved Games/Example"));
+        Files.write(saves.resolve("slot.sav"),new byte[]{7,4,9});
+        File saveZip=new File(args[0],"example-save.zip");
+        com.winlator.cmod.core.SaveBackup.Summary review=
+            com.winlator.cmod.core.SaveBackup.create(root,"Saved Games/Example",saveZip);
+        File destination=blockedHome.resolve(".wine/drive_c").toFile();
+        com.winlator.cmod.core.SaveBackup.restore(destination,saveZip,review);
+        Path restored=new File(destination,"users/xuser/Saved Games/Example/slot.sav").toPath();
+        check(java.util.Arrays.equals(Files.readAllBytes(restored),new byte[]{7,4,9}),"save restore bytes");
+        try{
+            com.winlator.cmod.core.SaveBackup.restore(destination,saveZip,review);
+            throw new AssertionError("existing save overwritten");
+        }catch(java.io.IOException expected){}
+        check(Files.readAllBytes(restored)[1]==4,"existing save changed");
+        System.out.println("Android save ZIP restored to another environment and refused overwrite");
         Path custom = Files.createDirectories(drive.resolve("My Games/Valve"));
         Path exe = Files.write(custom.resolve("Steam.exe"), fixture(false));
         byte[] dll = fixture(false);

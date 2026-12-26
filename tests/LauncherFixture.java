@@ -67,6 +67,7 @@ public final class LauncherFixture extends Instrumentation {
             write(home.resolve(".container"),"{\"name\":\"Recovery test\",\"wineVersion\":\"proton-9.0-arm64ec\",\"screenSize\":\"1280x720\"}".getBytes());
             Path drive=home.resolve(".wine/drive_c");
             Files.createDirectories(drive.resolve("windows"));
+            write(drive.resolve("users/xuser/Saved Games/Test Game/slot.sav"),new byte[]{1,2,3});
             Path steam=drive.resolve("My Games/Valve");
             write(steam.resolve("Steam.exe"),header(false));
             write(steam.resolve("SteamUI.dll"),header(true));

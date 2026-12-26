@@ -40,7 +40,13 @@ public final class LiteActivity extends AppCompatActivity {
     private static final String GAME_ACTION="com.winlator.cmod.OPEN_PINNED_GAME";
     private String pendingGame;
     private String pendingDestination;
-    private String importNotice;
+    private String launcherNotice;
+    private final SaveTools saves=new SaveTools(this);
+    boolean launcherVisible(){return foreground && !isFinishing() && !isDestroyed();}
+    void notice(String message){
+        if(!foreground)launcherNotice=message;
+        if(status!=null)status.setText(message);
+    }
     private boolean shortcutRequested;
     private boolean foreground;
     boolean busy;
@@ -69,6 +75,7 @@ public final class LiteActivity extends AppCompatActivity {
     }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
+        saves.loadState(b);
         if(b!=null)pendingDestination=b.getString("importDestination");
         firstLaunch = b == null && Intent.ACTION_MAIN.equals(getIntent().getAction())
                 && !getIntent().getBooleanExtra("pixelwin_return_to_launcher",false);
@@ -137,9 +144,9 @@ public final class LiteActivity extends AppCompatActivity {
 
     private void showLauncher(){
         if(!busy) home();
-        if(importNotice!=null){
-            status.setText(importNotice);
-            importNotice=null;
+        if(launcherNotice!=null){
+            status.setText(launcherNotice);
+            launcherNotice=null;
             firstLaunch=false;
             pendingGame=null;
             shortcutRequested=false;
@@ -368,6 +375,7 @@ public final class LiteActivity extends AppCompatActivity {
             row("Run Windows apps locally with Proton 9 ARM64EC, FEX and system Vulkan. No ISO required.",18,Color.WHITE);
             row("Setup reads runtime files from the Winlator Cmod 13.1.1 release on GitHub. Allow 700 MB of data and 5 GB of free space. Keep this screen open.",15,GRAY);
             if(savedId>0 && !problem.isEmpty())row(problem,14,GRAY);
+            if(savedId>0)action("Back up saves before repair",false,saves::show);
             if(savedId>0)row("Repair checks the runtime and reconnects your saved environment when available.",15,MINT);
             action(savedId>0?"Repair PixelWin Lite":"Set up PixelWin Lite",true,this::setupOptions);
             action("Check startup files",false,this::checkStartupFiles);
@@ -394,6 +402,7 @@ public final class LiteActivity extends AppCompatActivity {
             int boot=getPreferences(0).getInt("boot",0);
             action("Boot Windows 10-style desktop",true,()->launch("desktop"));
             action("Check startup files",false,this::checkStartupFiles);
+            action("Local game saves",false,saves::show);
             action("On startup   ·   "+(boot==1?"Desktop":boot==2 && installed?"Steam":"Launcher"),false,this::launcherOptions);
             PowerManager power=getSystemService(PowerManager.class);
             action("Quick graphics presets",false,()->new AlertDialog.Builder(this)
@@ -619,6 +628,7 @@ public final class LiteActivity extends AppCompatActivity {
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        saves.saveState(state);
         state.putString("importDestination",pendingDestination);
         super.onSaveInstanceState(state);
     }
@@ -641,7 +651,7 @@ public final class LiteActivity extends AppCompatActivity {
     private boolean sameDestination(int request,String expected){
         if(expected!=null && expected.equals(importDestination(request)))return true;
         String note="The Windows environment changed or is unavailable. Check the selected environment and choose the file again.";
-        if(!foreground)importNotice=note;
+        if(!foreground)launcherNotice=note;
         home();
         status.setText(note);
         return false;
@@ -957,6 +967,7 @@ public final class LiteActivity extends AppCompatActivity {
         super.onActivityResult(code,result,data);
         // Android may restore a picker result before the first onResume.
         if(result==RESULT_OK && panel==null) home();
+        if(saves.result(code,result,data))return;
         String expected=pendingDestination;
         if(code==STEAM_PICK || code==EXE_PICK){
             pendingDestination=null;
@@ -1013,11 +1024,19 @@ public final class LiteActivity extends AppCompatActivity {
     }
     void progress(long bytes){runOnUiThread(()->status.setText("Transferring   "+bytes/1000000+" MB"));}
     void error(String message){home();status.setText("Setup or launch failed. "+message);}
-    void task(Work work,Runnable done){
+    void task(Work work,Runnable done){task(work,done,null);}
+    void task(Work work,Runnable done,String failure){
         busy=true;((ScrollView)panel.getParent()).scrollTo(0,0);status.setText("Preparing files…");getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         new Thread(()->{
             try{work.run();runOnUiThread(()->{if(!isDestroyed()){busy=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);done.run();}});}
-            catch(Exception e){runOnUiThread(()->{if(!isDestroyed())error(e.toString());});}
+            catch(Exception e){runOnUiThread(()->{
+                if(isDestroyed())return;
+                if(failure==null)error(e.toString());
+                else {
+                    home();
+                    notice(failure+". "+(e.getMessage()==null?"Check the files and free space.":e.getMessage()));
+                }
+            });}
         },"PixelWin IO").start();
     }
     void compactRuntime(){
