@@ -12,6 +12,14 @@ sizes={
     'lib/wine/i386-windows/ntdll.dll':843776,'lib/wine/aarch64-windows/ntdll.dll':1769472,
     'usr/lib/libevshim.so':14560,'usr/lib/libandroid-sysvshm.so':22272
 }
+components={
+    'home/xuser/.wine/drive_c/windows/winhandler.exe':61376,
+    'home/xuser/.wine/drive_c/windows/wfm.exe':259072,
+    'usr/lib/libvulkan_wrapper.so':27317184,'usr/share/vulkan/icd.d/wrapper_icd.aarch64.json':140,
+    'system32/d3d11.dll':3145742,'syswow64/d3d9.dll':3272718,
+    'libwow64fex.dll':4526080,'libarm64ecfex.dll':5644288,
+}
+checked=set()
 with zipfile.ZipFile(path) as z:
     for name,expected in {
         'imagefs.txz':['usr/lib/libevshim.so','usr/lib/libandroid-sysvshm.so'],
@@ -31,6 +39,15 @@ with zipfile.ZipFile(path) as z:
                 for entry in archive:
                     key=entry.name.removeprefix('./').rstrip('/')
                     names[key]=(entry.size,entry.issym(),entry.isdir())
+                    if key in expected and key in components:
+                        assert entry.isfile() and entry.size==components[key] and key not in checked,(key,entry.size)
+                        checked.add(key)
+                        payload=archive.extractfile(entry).read()
+                        print('Bundled digest',key,hashlib.sha256(payload).hexdigest(),flush=True)
+                        if fixtures:
+                            dest=fixtures/'components'/name/key
+                            dest.parent.mkdir(parents=True,exist_ok=True)
+                            dest.write_bytes(payload)
                     if key in sizes and name in ('imagefs.txz','proton-9.0-arm64ec.txz'):
                         assert entry.isfile() and entry.size==sizes[key]
                         payload=archive.extractfile(entry).read()
@@ -49,3 +66,5 @@ with zipfile.ZipFile(path) as z:
                     assert size>0 or link,(name,key,'empty')
                 print('Checked',name,key,'link' if link else size,flush=True)
             print(name,len(names),'entries',flush=True)
+assert checked==set(components),checked
+print('Checked all eight bundled component sizes',flush=True)

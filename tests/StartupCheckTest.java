@@ -77,7 +77,21 @@ public class StartupCheckTest {
             contains(installed,"C: linked");
             contains(installed,"FEX");
             contains(installed,"DXVK");
-            contains(installed,"wfm.exe");
+            for(String part:new String[]{"wfm.exe","winhandler.exe","libwow64fex.dll","libarm64ecfex.dll",
+                    "system32/d3d11.dll","syswow64/d3d9.dll","libvulkan_wrapper.so","wrapper_icd.aarch64.json"})
+                contains(installed,part+" — missing");
+            Path desktop=prefix.resolve("drive_c/windows");
+            Files.writeString(desktop.resolve("wfm.exe"),"bad");
+            Files.createFile(desktop.resolve("winhandler.exe"));
+            String components=StartupCheck.inspect(image,env.toFile(),true,false);
+            contains(components,"wfm.exe — expected 259072 bytes, found 3");
+            contains(components,"winhandler.exe — empty");
+            if(components.contains(root.toString()))throw new AssertionError(components);
+            Files.delete(desktop.resolve("wfm.exe"));
+            Files.createSymbolicLink(desktop.resolve("wfm.exe"),desktop.resolve("winhandler.exe"));
+            contains(StartupCheck.inspect(image,env.toFile(),true,false),"wfm.exe — linked file");
+            if(StartupCheck.inspect(image,env.toFile(),false,false).contains("wfm.exe"))
+                throw new AssertionError("bundled checks on custom environment");
             contains(StartupCheck.inspect(image,env.toFile(),false,false),"Custom component");
             System.out.println("Offline startup, archive, component, permission and privacy checks passed");
         } finally {

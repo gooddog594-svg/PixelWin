@@ -147,16 +147,10 @@ public final class StartupCheck {
         if (firstBoot) {
             out.append("\nExtra Windows components are installed at first launch.");
         } else if (bundled) {
-            List<String> missing = new ArrayList<>();
-            collect(missing, RuntimeFiles.Component.FEX, new File(windows,"system32"), "FEX");
-            collect(missing, RuntimeFiles.Component.DXVK, windows, "DXVK");
-            collect(missing, RuntimeFiles.Component.WRAPPER, image, "Graphics");
-            for (String filename : new String[]{"winhandler.exe","wfm.exe"}) {
-                File app = new File(windows, filename);
-                if (!app.isFile() || !app.canRead() || app.length() == 0) missing.add("Desktop · " + filename);
-            }
-            out.append(missing.isEmpty() ? "\nBundled Windows components · files present"
-                    : "\nLaunch the desktop to retry bundled setup\n" + String.join("\n", missing));
+            String issues=RuntimeFiles.bundledIssues(image,environment);
+            out.append(issues.isEmpty() ? "\nBundled Windows components · eight file sizes checked"
+                : "\nBundled Windows components need attention\n"+issues
+                  +"\nLaunch the desktop to retry missing files. Check custom changes before restoring altered files.");
         } else {
             out.append("\nCustom component selection · bundled checks skipped.");
         }
@@ -169,10 +163,5 @@ public final class StartupCheck {
             out.append("\n").append(issue.isEmpty() ? "SteamSetup.exe verified · installer only" : issue);
         }
         return out.toString();
-    }
-
-    private static void collect(List<String> issues, RuntimeFiles.Component component, File path, String label) {
-        String file = component.missing(path);
-        if (file != null) issues.add(label + " · " + file);
     }
 }
