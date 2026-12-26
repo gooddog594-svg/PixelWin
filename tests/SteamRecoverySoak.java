@@ -1,4 +1,5 @@
 import com.winlator.cmod.core.SteamLibrary;
+import com.winlator.cmod.core.SaveBackup;
 import com.winlator.cmod.core.StartupAttempt;
 import com.winlator.cmod.core.WineDrive;
 import java.nio.file.*;
@@ -105,7 +106,30 @@ public class SteamRecoverySoak {
                 check(SteamLibrary.catalog(c.toFile(),mappings,report).containsKey(id)
                     && report.warning().isEmpty() && SteamLibrary.hasGame(c.toFile(),id,mappings),cycle,"catalog vs shortcut");
                 check(SteamLibrary.launch(c.toFile(),"game:"+id).directory.equals(client.toFile()),cycle,"working directory");
+                // Alternate the three supported save roots. Move only synthetic fixtures.
+                int fixture=(cycle/3)%3;
+                String folder=switch(fixture){
+                    case 0 -> "Saved Games/Play 東京";
+                    case 1 -> "Documents/My Games/Example";
+                    default -> "Steam/1234/10/remote";
+                };
+                Path local=fixture==2?client.resolve("userdata/1234/10/remote")
+                    :c.resolve("users/xuser/"+folder);
+                Path slot=Files.createDirectories(local.resolve("chapter")).resolve("save.dat");
+                byte[] payload=new byte[32768+cycle%1024];
+                random.nextBytes(payload);
+                Files.write(slot,payload);
+                Path document=share.resolve("save.zip");
+                SaveBackup.Summary reviewed=SaveBackup.create(c.toFile(),folder,document.toFile());
+                check(reviewed.files==1 && reviewed.bytes==payload.length,cycle,"archive totals");
+                Path kept=home.resolve("kept");
+                Files.move(local,kept);
                 Files.move(share,offline);
+                try{
+                    SaveBackup.restore(c.toFile(),document.toFile(),reviewed);
+                    throw new AssertionError("restored without a document");
+                }catch(java.io.IOException expected){}
+                check(!Files.exists(local),cycle,"offline restore published a folder");
                 check(SteamLibrary.catalog(c.toFile(),mappings,report).isEmpty()
                     && report.warning().contains("D:") && !SteamLibrary.hasGame(c.toFile(),id,mappings),cycle,"disconnected");
                 if(pause>0) {
@@ -142,6 +166,30 @@ public class SteamRecoverySoak {
                     check(!SteamLibrary.hasGame(c.toFile(),id,mappings),cycle,"stale shortcut while offline");
                 }
                 Files.move(offline,share);
+                if(cycle%4==0){
+                    Path original=share.resolve("original.zip");
+                    Files.move(document,original);
+                    Files.writeString(document,"interrupted replacement");
+                    try{
+                        SaveBackup.restore(c.toFile(),document.toFile(),reviewed);
+                        throw new AssertionError("accepted changed backup");
+                    }catch(java.io.IOException expected){}
+                    check(!Files.exists(local),cycle,"replacement published a folder");
+                    Files.move(original,document,StandardCopyOption.REPLACE_EXISTING);
+                }
+                SaveBackup.restore(c.toFile(),document.toFile(),reviewed);
+                check(Arrays.equals(Files.readAllBytes(slot),payload),cycle,"restored content");
+                Files.writeString(slot,"new save");
+                try{
+                    SaveBackup.restore(c.toFile(),document.toFile(),reviewed);
+                    throw new AssertionError("overwrote newer progress");
+                }catch(java.io.IOException expected){}
+                check(Files.readString(slot).equals("new save")
+                    && Arrays.equals(Files.readAllBytes(kept.resolve("chapter/save.dat")),payload),cycle,"save isolation");
+                Files.delete(kept.resolve("chapter/save.dat"));
+                Files.delete(kept.resolve("chapter"));
+                Files.delete(kept);
+                Files.delete(document);
                 Files.writeString(manifest,body.substring(0,random.nextInt(12)));
                 check(!SteamLibrary.hasGame(c.toFile(),id,mappings),cycle,"truncated manifest");
                 SteamLibrary.catalog(c.toFile(),mappings,report);
