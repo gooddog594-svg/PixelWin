@@ -414,10 +414,10 @@ public final class LiteActivity extends AppCompatActivity {
             if(installed){
                 action("Open Steam",true,()->launch("steam",false,false,homeClient));
                 action("Installed Steam games",false,this::games);
-                action("Steam DLL recovery",false,()->steamRecovery(homeClient));
             }
             action("Search C: for Steam",!installed,this::searchSteamDrive);
             action("Steam troubleshooting",false,()->steamDiagnostics(homeClient));
+            if(installed)action("Steam DLL recovery",false,()->steamRecovery(homeClient));
             action("Find Steam in other environments",false,this::findSteamEnvironments);
             action("Choose Steam location",false,this::chooseSteamLocation);
             if(!installed && !pending){
