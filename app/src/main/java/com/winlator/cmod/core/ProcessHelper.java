@@ -98,9 +98,9 @@ public abstract class ProcessHelper {
             pb.environment().putAll(EnvironmentManager.getEnvVars());
             final boolean capture;
             synchronized (debugCallbacks) { capture = !debugCallbacks.isEmpty(); }
-            if (!capture) {
+            if (!capture && warning == null) {
                 File null_file = new File("/dev/null");
-                if (warning == null) pb.redirectError(null_file);
+                pb.redirectError(null_file);
                 pb.redirectOutput(null_file);
             }
             java.lang.Process process = LaunchMonitor.start(pb, warning,

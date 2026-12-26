@@ -113,14 +113,15 @@ public class AndroidSmoke {
         com.winlator.cmod.core.LaunchMonitor.Evidence evidence=new com.winlator.cmod.core.LaunchMonitor.Evidence();
         Process quietExit=com.winlator.cmod.core.LaunchMonitor.start(new ProcessBuilder(
                 "/system/bin/sh","-c","echo 'err:module:import_dll Library dependency.dll (which is needed by C:/private/Steam.exe) not found' >&2; "
-                    +"echo 'wine: could not load kernel32.dll, status c0000135' >&2; exit 0"),
+                    +"echo 'wine: could not load kernel32.dll, status c0000135'; exit 0"),
                 warnings::add,null,evidence);
         check(quietExit.waitFor(10,java.util.concurrent.TimeUnit.SECONDS) && quietExit.exitValue()==0,"clean process exit");
         long limit=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
-        while(!evidence.summary().contains("kernel32.dll") && System.nanoTime()<limit)Thread.sleep(20);
+        while((!evidence.summary().contains("kernel32.dll") || !evidence.summary().contains("dependency.dll"))
+                && System.nanoTime()<limit)Thread.sleep(20);
         check(evidence.summary().contains("dependency.dll") && evidence.summary().contains("kernel32.dll")
                 && !evidence.summary().contains("private") && warnings.isEmpty(),"deferred Wine warning");
-        System.out.println("Android clean exit retained both DLL hints without immediate warning");
+        System.out.println("Android clean exit retained DLL hints from both streams without immediate warning");
         String lastSession=com.winlator.cmod.core.StartupAttempt.sessionReport(
             com.winlator.cmod.core.StartupAttempt.DRAWN,evidence.summary());
         check(lastSession.contains("dependency.dll") && lastSession.contains("kernel32.dll")

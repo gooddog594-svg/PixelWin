@@ -31,20 +31,23 @@ public final class LaunchMonitor {
         FailureHint hint = new FailureHint(evidence);
         hint.enabled = warning != null;
         Thread stderr = new Thread(() -> drain(process.getErrorStream(), hint, debug), "PixelWin-stderr");
-        if (warning != null || debug != null) stderr.start();
-        if (debug != null) {
-            FailureHint output = new FailureHint(null);
-            output.enabled = false;
-            new Thread(() -> drain(process.getInputStream(), output, debug), "PixelWin-stdout").start();
+        // Keep line boundaries independent when output from the two pipes overlaps.
+        Thread stdout = new Thread(() -> drain(process.getInputStream(), hint, debug), "PixelWin-stdout");
+        if (warning != null || debug != null) {
+            stderr.start();
+            stdout.start();
         }
         if (warning != null) {
             new Thread(() -> {
                 try {
                     if (!process.waitFor(60, TimeUnit.SECONDS)) return;
                     int code = process.exitValue();
+                    // A child can retain either pipe. Share one deadline for both.
+                    long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(350);
                     stderr.join(350);
+                    long left=deadline-System.nanoTime();
+                    if (left>0) TimeUnit.NANOSECONDS.timedJoin(stdout,left);
                     if (code != 0) {
-                        // A child may inherit the pipe. Never wait indefinitely for EOF.
                         String detail = hint.message;
                         warning.call("The Wine launch process exited within one minute with code " + code + "."
                                 + (detail.isEmpty() ? "" : "\n\n" + detail));
@@ -73,7 +76,7 @@ public final class LaunchMonitor {
         volatile String message = "";
         volatile boolean enabled = true;
 
-        void accept(String line) {
+        synchronized void accept(String line) {
             if (!enabled) return;
             if (hints.accept(line)) {
                 message = hints.summary();

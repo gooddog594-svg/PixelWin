@@ -485,12 +485,15 @@ public final class SteamLibrary {
 
     // Show only the module basename, never private paths from the Wine log.
     private static final Pattern MISSING_DLL = Pattern.compile(
-        "(?i)import_dll[ \\t]+library[ \\t]+([a-z0-9_.+-]{1,120}\\.dll)[ \\t]+(?:\\(which is needed by ([^\\r\\n]+)\\)[ \\t]+)?not found");
+        "(?i)import_dll[ \\t]+library[ \\t]+(?:L?[\"'])?([^\\r\\n\"']{1,512}?\\.dll)[\"']?[ \\t]+"
+        + "(?:\\(which is needed by ([^\\r\\n]{1,1024})\\)[ \\t]+)?not found\\b");
+    private static final Pattern SHELL_MISSING = Pattern.compile(
+        "(?i)\\bShellExecute(?:Ex)? failed:\\s*(?:the system cannot find the (file|path) specified|(file|path) not found)\\.?\\s*$");
     private static final Pattern MODULE_NAME = Pattern.compile("(?i)[a-z0-9_.+ -]{1,100}\\.(?:dll|exe)");
     private static final String LOAD_STATUS =
         "(?:0x)?(c0000135|c000007b|c0000034|c000003a|c0000022|c0000142|c0000139)\\b";
     private static final Pattern OPEN_ERROR = Pattern.compile(
-        "(?i)wine: failed to open [\"']([^\\r\\n\"']+)[\"']:\\s*" + LOAD_STATUS);
+        "(?i)wine: failed to open L?[\"']([^\\r\\n\"']+)[\"']:\\s*" + LOAD_STATUS);
     private static final Pattern IMPORT_ERROR = Pattern.compile(
         "(?i)loader_init\\s+importing dlls for L?[\"']([^\\r\\n\"']+)[\"'] failed,\\s*status\\s+" + LOAD_STATUS);
     private static final Pattern LOAD_ERROR = Pattern.compile(
@@ -499,7 +502,7 @@ public final class SteamLibrary {
     private static String moduleName(String raw) {
         if (raw == null) return "";
         int cut = Math.max(raw.lastIndexOf('/'), raw.lastIndexOf('\\'));
-        String name = raw.substring(cut + 1).replaceFirst("[\"']+$", "");
+        String name = raw.substring(cut + 1).replaceFirst("^L?[\"']", "").replaceFirst("[\"']+$", "");
         return MODULE_NAME.matcher(name).matches() ? name : "";
     }
 
@@ -507,6 +510,7 @@ public final class SteamLibrary {
     static final class FileHints {
         private final Map<String,String> errors = new LinkedHashMap<>();
         private String nativeError = "";
+        private String shellProblem = "";
         private boolean steamUI;
         private boolean diskFull;
 
@@ -524,11 +528,20 @@ public final class SteamLibrary {
             }
             boolean uiFailure=lower.contains("failed to load steamui.dll") || lower.contains("could not load steamui.dll");
             if(uiFailure)steamUI=true;
+            Matcher shell = SHELL_MISSING.matcher(line);
+            if (shell.find()) {
+                String what = Objects.toString(shell.group(1),shell.group(2)).toLowerCase(Locale.ROOT);
+                shellProblem = "Wine could not find a " + what + ". The shell did not name it. "
+                    + "Check the selected program and its working folder. For Steam, open Steam troubleshooting.";
+                return true;
+            }
             Matcher missing = MISSING_DLL.matcher(line);
             String item;
             if (missing.find()) {
                 String owner = moduleName(missing.group(2));
-                item = "Missing " + missing.group(1) + (owner.isEmpty() ? "" : " · needed by " + owner);
+                String name = moduleName(missing.group(1));
+                item = (name.isEmpty() ? "Missing DLL" : "Missing " + name)
+                    + (owner.isEmpty() ? "" : " · needed by " + owner);
             } else {
                 Matcher open = OPEN_ERROR.matcher(line);
                 if (!open.find()) {
@@ -561,7 +574,7 @@ public final class SteamLibrary {
             if(!nativeError.isEmpty())return nativeError;
             if(errors.isEmpty())return steamUI
                 ? "Steam reported that steamui.dll could not load. Check Steam troubleshooting for its location and file status. A dependency may be missing."
-                : "";
+                : shellProblem;
             List<String> latest = new ArrayList<>(errors.values());
             Collections.reverse(latest);
             return "Recent Wine file errors\n• " + String.join("\n• ", latest)

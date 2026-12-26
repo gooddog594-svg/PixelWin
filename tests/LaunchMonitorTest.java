@@ -21,6 +21,8 @@ public class LaunchMonitorTest {
             {"wine: error while loading shared libraries: libhost.so: cannot open shared object file","libhost.so"},
             {"err:module:import_dll Library missing.dll (which is needed by C:/private/Steam.exe) not found","missing.dll"},
             {"wine: failed to open \"C:/private/Steam.exe\": c0000034","Steam.exe"},
+            {"ShellExecuteEx failed: The system cannot find the file specified.","shell did not name it"},
+            {"err:module:import_dll Library \"C:/private/Client UI.dll\" not found","Client UI.dll"},
             {"Failed to load steamui.dll","steamui.dll"},
             {"No space left on device","Storage"},
             {"random account private details","code 19"}}){
@@ -35,6 +37,17 @@ public class LaunchMonitorTest {
         String combined=messages.poll(5,TimeUnit.SECONDS);
         if(combined==null || !combined.contains("steamclient.dll") || !combined.contains("gameoverlay.dll")
                 || !combined.contains("c0000135") || combined.contains("private"))throw new AssertionError(combined);
+        // An incomplete line on one pipe must never swallow the other pipe's output.
+        String both="printf '%s' 'err:module:import_dll Library ' >&2; "
+            +"head -c 200000 /dev/zero; echo; "
+            +"echo 'err:module:import_dll Library fromOutput.dll (which is needed by C:/private/Steam.exe) not found'; "
+            +"echo 'fromError.dll (which is needed by C:/private/Steam.exe) not found' >&2; exit 9";
+        var split=LaunchMonitor.start(new ProcessBuilder("sh","-c",both),messages::add);
+        if(!split.waitFor(5,TimeUnit.SECONDS))throw new AssertionError("blocked non-debug output");
+        String detail=messages.poll(5,TimeUnit.SECONDS);
+        if(detail==null || !detail.contains("fromOutput.dll") || !detail.contains("fromError.dll")
+            || detail.contains("private") || !detail.contains("code 9"))throw new AssertionError(detail);
+        System.out.println("Split Wine error, simultaneous output, privacy and ordinary launch draining passed");
         var debug=new LinkedBlockingQueue<String>();
         var noisy=LaunchMonitor.start(new ProcessBuilder("sh","-c","head -c 200000 /dev/zero >&2; echo >&2; echo final >&2; exit 9"),
                 messages::add,debug::add);

@@ -1,4 +1,4 @@
-# PixelWin 0.1.84-dev · experimental ARM64 build
+# PixelWin 0.1.85-dev · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. The launcher is tested on an Android 17 emulator without ARM guest libraries. A physical Pixel 8a, Wine, Steam sign-in and game launches still need device testing. Do not rely on the preview for important files or Steam credentials.
 
@@ -36,7 +36,7 @@ Lite records the current startup step separately for each Windows environment. I
 
 ## Early launch errors
 
-If Wine exits with a nonzero code during the first minute, PixelWin checks its error output for a recognised native library or Wine file error. Open **Last startup warning** to see the code and a filename when available. Ordinary launches discard raw lines. A diagnostic launch can still write a private Wine log. Review it before sharing.
+If Wine exits with a nonzero code during the first minute, PixelWin checks standard output and standard error for a recognised native library or Wine file error. Open **Last startup warning** to see the code and a filename when available. Quoted DLL paths are reduced to the filename. If Windows reports a missing file or path through ShellExecute without identifying it, PixelWin says so. Specific loader errors take priority. Ordinary launches discard raw lines. A diagnostic launch can still write a private Wine log. Review it before sharing.
 
 ## Steam shortcuts and launch recovery
 
@@ -52,7 +52,7 @@ The optional **Steam recovery endurance** workflow runs three serial batches in 
 
 Use `PW_SAVE_LIMITS=1 bash tests/host.sh` to check 256 MiB and 4,096-file backups with a 48 MiB Java heap. The optional runtime check includes these tests.
 
-The host suite runs 30 Steam recovery cycles. Use `PW_RECOVERY_SAMPLE=1 bash tests/host.sh` for another 100 delayed cycles in each of the three locales, or select both runtime and recovery options on the Android workflow. These checks require two distinct DLL names on opposite sides of the interruption, without the private directory name. For an extended check on Linux, run `PW_CYCLES=2880 PW_PAUSE_MS=3000 bash tests/host.sh`. It uses synthetic files, cycles between three Wine homes, disconnects and restores a mapped drive, and checks saved data. The pause is in milliseconds per drive disconnect.
+The host suite runs 30 Steam recovery cycles. Use `PW_RECOVERY_SAMPLE=1 bash tests/host.sh` for another 100 delayed cycles in each of the three locales, or select both runtime and recovery options on the Android workflow. These checks require two distinct DLL names from different output streams on opposite sides of the interruption, without the private directory name. For an extended check on Linux, run `PW_CYCLES=2880 PW_PAUSE_MS=3000 bash tests/host.sh`. It uses synthetic files, cycles between three Wine homes, disconnects and restores a mapped drive, and checks saved data. The pause is in milliseconds per drive disconnect.
 
 Run `bash tests/host.sh` with JDK 17 on Linux. Pass the pinned runtime APK as an optional argument for the full and compact archive tests. Enable the runtime check in the manual APK workflow to inspect the upstream archives and Valve installer without executing them. The separate launcher job exercises setup and diagnostics on Android 17.
 

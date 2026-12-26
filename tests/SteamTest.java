@@ -65,6 +65,21 @@ public class SteamTest {
         || !boot.contains("SteamSetup.exe · access denied") || !boot.contains("steamui.dll · required entry point missing")
         || boot.contains("private"))throw new AssertionError(boot);
     System.out.println("Wine loader, setup permission and DLL entry point summaries passed");
+    String quotedModules=SteamLibrary.diagnosticHint("err:module:import_dll Library L\"C:\\private\\Game Helper.dll\" "
+        +"(which is needed by L\"Steam.exe\") not found\n"
+        +"err:module:import_dll Library '/private/another.dll' not found\n"
+        +"wine: failed to open L\"C:\\private\\App.exe\": c000003a");
+    if(!quotedModules.contains("Missing Game Helper.dll · needed by Steam.exe")
+        || !quotedModules.contains("Missing another.dll") || !quotedModules.contains("App.exe · path not found")
+        || quotedModules.contains("private"))throw new AssertionError(quotedModules);
+    String unnamed="ShellExecuteEx failed: File not found.";
+    if(!SteamLibrary.diagnosticHint(unnamed).contains("shell did not name it")
+        || !SteamLibrary.diagnosticHint("ShellExecute failed: The system cannot find the path specified.").contains("find a path")
+        || !SteamLibrary.launchFileHint("Readme file not found").isEmpty()
+        || !SteamLibrary.diagnosticHint(unnamed+"\n"+wineError).contains("Example.dll")
+        || SteamLibrary.diagnosticHint(wineError+"\n"+unnamed).contains("shell did not name it"))
+        throw new AssertionError("shell failure priority");
+    System.out.println("Quoted DLL paths, unnamed shell failures and named error priority passed");
     StringBuilder repeated=new StringBuilder();
     for(int n=0;n<9;n++)repeated.append("err:module:import_dll Library file"+n+".dll not found\n");
     String recent=SteamLibrary.diagnosticHint(repeated.toString());
