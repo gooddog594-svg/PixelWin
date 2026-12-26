@@ -206,7 +206,21 @@ public class AndroidSmoke {
         check(dest!=null && dest.equals(com.winlator.cmod.core.LiteRecovery.importDestination(home.toFile(),7,110))
             && !dest.equals(com.winlator.cmod.core.LiteRecovery.importDestination(home.toFile(),8,110)),
             "document picker environment mismatch");
-        System.out.println("Android import destination stays bound to the selected environment");
+        File prior=drive.resolve("SteamSetup.exe").toFile();
+        Files.write(prior.toPath(),new byte[]{9});
+        int[] selectedId={7};
+        try {
+            Transfer.copy(new java.io.ByteArrayInputStream(new byte[]{97,98,99}),prior,3,
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                n->selectedId[0]=8,()->dest.equals(com.winlator.cmod.core.LiteRecovery.importDestination(
+                    home.toFile(),selectedId[0],110)));
+            throw new AssertionError("stale Android import completed");
+        }catch(java.io.IOException stopped){
+            check(stopped.getMessage().contains("drive changed"),"stale import reason");
+        }
+        check(Files.readAllBytes(prior.toPath())[0]==9,"lost original installer");
+        Files.delete(prior.toPath());
+        System.out.println("Android rejected a mid-copy environment switch and preserved the previous installer");
         File root = drive.toFile();
         Path saves=Files.createDirectories(drive.resolve("users/xuser/Saved Games/Example"));
         Files.write(saves.resolve("slot.sav"),new byte[]{7,4,9});
@@ -274,6 +288,21 @@ public class AndroidSmoke {
         SteamLibrary.SteamLaunch launch = SteamLibrary.launch(root, "game:10");
         check(launch.directory.equals(custom.toFile()), "working directory");
         check(launch.command.endsWith("Steam.exe -applaunch 10"), "game command");
+        // Check the actual final argv split used by ProcessBuilder in the installed APK.
+        java.lang.reflect.Method split=Class.forName("com.winlator.cmod.core.ProcessHelper")
+                .getMethod("splitCommand",String.class);
+        for(boolean direct:new boolean[]{true,false}){
+            String line=SteamLibrary.wineCommand(direct,"1280x720",launch.command);
+            String[] argv=(String[])split.invoke(null,line);
+            int index=direct?1:3;
+            check(argv.length==index+3 && argv[index].equals("C:\\My Games\\Valve\\Steam.exe")
+                && argv[index+1].equals("-applaunch") && argv[index+2].equals("10"),"path split in Steam game");
+            line=SteamLibrary.wineCommand(direct,"1280x720",SteamLibrary.command(root,"steam"));
+            argv=(String[])split.invoke(null,line);
+            check(argv.length==index+1 && argv[index].equals("C:\\My Games\\Valve\\Steam.exe"),
+                "path split in Steam client");
+        }
+        System.out.println("Android preserved Steam paths with spaces in desktop and direct launch arguments");
         Files.createDirectories(drive.resolve("Steam"));
         Files.write(drive.resolve("Steam/steam.exe"), fixture(true));
         Files.write(drive.resolve("Steam/steamui.dll"), x64UI);

@@ -686,15 +686,18 @@ public final class LiteActivity extends AppCompatActivity {
     private void installSteam(){installSteam(false);}
     private void installSteam(boolean diagnostics){
         final long size=Transfer.STEAM_BYTES;
+        String expected=importDestination(STEAM_PICK);
+        if(!sameDestination(STEAM_PICK,expected))return;
         File target=drive("SteamSetup.exe");
         File cache=Transfer.steamCache(getCacheDir());
         task(()->Transfer.installer(
             new java.net.URL("https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe"),
             cache,target,size,Transfer.STEAM_HASH,
             bytes->runOnUiThread(()->status.setText(bytes==size?"Preparing Steam setup…":
-                "Steam installer · "+(bytes*100/size)+"%"))),()->{
-            steamSetupReady(diagnostics);
-        });
+                "Steam installer · "+(bytes*100/size)+"%")),
+            ()->expected.equals(importDestination(STEAM_PICK))),()->{
+            if(sameDestination(STEAM_PICK,expected))steamSetupReady(diagnostics);
+        },"Could not prepare C:\\SteamSetup.exe. Retry or use a saved SteamSetup.exe");
     }
     private void libraryIssues(SteamLibrary.LibraryReport report){
         TextView details=new TextView(this);
@@ -986,11 +989,12 @@ public final class LiteActivity extends AppCompatActivity {
             task(()->{
                 try(InputStream in=getContentResolver().openInputStream(data.getData())){
                     if(in==null)throw new IOException("Cannot read the selected installer.");
-                    Transfer.copy(in,target,Transfer.STEAM_BYTES,Transfer.STEAM_HASH,this::progress);
+                    Transfer.copy(in,target,Transfer.STEAM_BYTES,Transfer.STEAM_HASH,this::progress,
+                        ()->expected.equals(importDestination(code)));
                 }
             },()->{
                 if(sameDestination(code,expected))steamSetupReady(false);
-            });
+            },"Could not import C:\\SteamSetup.exe");
             return;
         }
         if(code==9 && result==RESULT_OK && data!=null && data.getData()!=null){
@@ -1017,11 +1021,12 @@ public final class LiteActivity extends AppCompatActivity {
                 task(()->{
                     try(InputStream stream=getContentResolver().openInputStream(data.getData())){
                         if(stream==null)throw new IOException("Cannot read the selected Windows program.");
-                        Transfer.copy(stream,target,4L<<30,null,this::progress);
+                        Transfer.copy(stream,target,4L<<30,null,this::progress,
+                            ()->expected.equals(importDestination(code)));
                     }
                 },()->{
                     if(sameDestination(code,expected))launch("import");
-                });
+                },"Could not import C:\\PixelWin.exe");
             }).show();
     }
     interface Work {void run() throws Exception;}
@@ -1366,7 +1371,10 @@ public final class LiteActivity extends AppCompatActivity {
             report.append(SteamLibrary.fileReport(rootC)).append("\nFree storage · ")
                 .append(rootC.getUsableSpace()/1000000).append(" MB\n\n");
             if(expectedClient!=null)report.append(SteamLibrary.clientStatus(rootC));
-            else report.append(Transfer.steamCacheReport(getCacheDir()));
+            if(expectedClient==null || getPreferences(0).getBoolean("pendingSetup:"+environment,false)){
+                if(expectedClient!=null)report.append("\n\n");
+                report.append(Transfer.setupReport(rootC,getCacheDir()));
+            }
             report.append("\n\nFile checks cannot confirm Steam works. Review file paths before sharing.");
         },()->{
             if(!foreground || isFinishing() || lite==null || lite.id!=environment)return;

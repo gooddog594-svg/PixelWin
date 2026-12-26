@@ -128,6 +128,32 @@ public class TransferTest {
         if(!Files.readString(dst.toPath()).equals("old"))throw new AssertionError();
         Files.delete(cache.toPath());
         System.out.println("Installer reuse, interruption, resume, offline restore and damaged cache passed");
+        boolean[] selected={true};
+        try {
+            Transfer.installer(server(200,null,"abc",null),cache,dst,3,digest,
+                bytes->{if(bytes==3)selected[0]=false;},()->selected[0]);
+            throw new AssertionError("download crossed environments");
+        } catch(IOException stopped){if(!stopped.getMessage().contains("drive changed"))throw stopped;}
+        if(!Files.readString(dst.toPath()).equals("old") || !Transfer.matches(cache,3,digest))
+            throw new AssertionError("old target changed or lost good cache");
+        selected[0]=true;
+        try {
+            Transfer.copy(new ByteArrayInputStream("abc".getBytes()),dst,3,digest,
+                n->selected[0]=false,()->selected[0]);
+            throw new AssertionError("import crossed environments");
+        } catch(IOException stopped){if(!stopped.getMessage().contains("drive changed"))throw stopped;}
+        if(!Files.readString(dst.toPath()).equals("old"))throw new AssertionError("wrong import target");
+        File linked=new File(dir,"linked-setup");
+        Files.createSymbolicLink(linked.toPath(),dst.toPath());
+        try {Transfer.installer(offline,cache,linked,3,digest,n->{});throw new AssertionError("linked setup replaced");}
+        catch(IOException stopped){if(!stopped.getMessage().contains("SteamSetup.exe"))throw stopped;}
+        if(!Files.isSymbolicLink(linked.toPath()))throw new AssertionError("link removed");
+        Files.delete(linked.toPath());
+        selected[0]=true;
+        Transfer.installer(offline,cache,dst,3,digest,n->{},()->selected[0]);
+        if(!Transfer.matches(dst,3,digest))throw new AssertionError("offline retry failed");
+        Files.delete(cache.toPath());
+        System.out.println("Stale download and copy stopped, linked installer preserved and verified cache reused");
         byte[] abc={97,98,99};
         if(args.length>1 && !Transfer.matches(new File(args[1]),699660031L,"a106e46f3da92263df269fcd1e2b4712b3a35f89e0aaa202e2b6821ab64a1fda"))throw new AssertionError("Runtime mismatch");
         save(abc,dst,3,"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
@@ -163,6 +189,12 @@ public class TransferTest {
         Files.writeString(steamFile.toPath(),"bad");
         if(!Transfer.steamCacheReport(dir).contains("failed file checks"))throw new AssertionError("damaged cache");
         Files.delete(steamFile.toPath());
+        File staged=new File(dir,"SteamSetup.exe");
+        if(!Transfer.setupReport(dir,dir).contains("C:\\SteamSetup.exe is missing"))throw new AssertionError("staged status");
+        Files.createSymbolicLink(staged.toPath(),dst.toPath());
+        String blocked=Transfer.setupReport(dir,dir);
+        if(!blocked.contains("symbolic link") || blocked.contains("can restore"))throw new AssertionError(blocked);
+        Files.delete(staged.toPath());
         System.out.println("Staged Steam installer size, link, digest and absence checks passed");
         if(args.length>0){
             byte[] steam=Files.readAllBytes(Path.of(args[0]));
@@ -172,8 +204,14 @@ public class TransferTest {
             if(!Transfer.steamCacheReport(dir).contains("Verified installer cached"))throw new AssertionError();
             Files.delete(dst.toPath());
             Transfer.installer(offline,steamFile,dst,Transfer.STEAM_BYTES,Transfer.STEAM_HASH,n->{});
-            Files.delete(steamFile.toPath());
             if(!Transfer.steamInstallerIssue(dst).isEmpty())throw new AssertionError("offline restore");
+            String fromCache=Transfer.setupReport(dir,dir);
+            if(!fromCache.contains("is missing") || !fromCache.contains("Verified installer cached"))
+                throw new AssertionError(fromCache);
+            Files.delete(steamFile.toPath());
+            Files.copy(dst.toPath(),staged.toPath());
+            if(!Transfer.setupReport(dir,dir).contains("verified. Setup can reuse this copy"))throw new AssertionError("staged reuse");
+            Files.delete(staged.toPath());
             System.out.println("Verified Valve cache restored a missing installer offline");
             System.out.println("Valve installer passed the pre-launch verification");
             save(steam,dst,16777216,null);

@@ -4,6 +4,7 @@ import java.io.*;
 import java.net.*;
 import java.security.*;
 import java.util.function.LongConsumer;
+import java.util.function.BooleanSupplier;
 
 public final class Transfer {
     public static final long STEAM_BYTES=2380800L;
@@ -44,6 +45,17 @@ public final class Transfer {
         } catch(Exception unavailable) {
             return "Cannot check the Steam installer cache.";
         }
+    }
+
+    // The installer in C: and the shared cache may be in different states.
+    public static String setupReport(File drive,File cacheDir) {
+        File staged=new File(drive,"SteamSetup.exe");
+        String issue=steamInstallerIssue(staged);
+        String title="Steam setup · only needed to install or repair\n";
+        if(issue.isEmpty())return title+"C:\\SteamSetup.exe verified. Setup can reuse this copy.";
+        if(java.nio.file.Files.isSymbolicLink(staged.toPath()) || (staged.exists() && !staged.isFile()))
+            return title+issue+"\nCheck the existing item before running setup.";
+        return title+issue+"\n"+steamCacheReport(cacheDir);
     }
 
     /** Check the staged copy again on the launch worker. The guest can change C: files. */
@@ -126,12 +138,24 @@ public final class Transfer {
         }
         if(!partial.renameTo(target))throw new IOException("Cannot install verified file");
     }
-    // Keep unfinished downloads outside the Wine drive. Only publish a verified file.
+    private static void checkDestination(BooleanSupplier current) throws IOException {
+        if(!current.getAsBoolean())
+            throw new IOException("The Windows drive changed or is unavailable. Reopen the selected environment and retry.");
+    }
+
+    public static void installer(URL url, File cache, File target, long size,
+                                 String sha, LongConsumer progress) throws Exception {
+        installer(url,cache,target,size,sha,progress,()->true);
+    }
+
+    // The verified cache survives an environment switch. Never redirect a pending installation.
     public static synchronized void installer(URL url, File cache, File target, long size,
-                                              String sha, LongConsumer progress) throws Exception {
-        if (!java.nio.file.Files.isSymbolicLink(target.toPath()) && target.exists() && !target.isFile())
+                                              String sha, LongConsumer progress, BooleanSupplier current) throws Exception {
+        checkDestination(current);
+        if (java.nio.file.Files.isSymbolicLink(target.toPath()) || (target.exists() && !target.isFile()))
             throw new IOException("C:\\SteamSetup.exe is not a regular file. The existing item was left in place.");
-        if (!java.nio.file.Files.isSymbolicLink(target.toPath()) && matches(target,size,sha)) {
+        if (matches(target,size,sha)) {
+            checkDestination(current);
             progress.accept(size);
             return;
         }
@@ -139,11 +163,17 @@ public final class Transfer {
             throw new IOException("The Steam installer cache is not a regular file. Use a saved SteamSetup.exe.");
         if (!matches(cache,size,sha)) resume(url,cache,size,sha,progress);
         try (InputStream in = new FileInputStream(cache)) {
-            copy(in,target,size,sha,ignored -> {});
+            copy(in,target,size,sha,ignored -> {},current);
         }
         progress.accept(size);
     }
     public static void copy(InputStream in, File to, long limit, String sha, LongConsumer progress) throws Exception {
+        copy(in,to,limit,sha,progress,()->true);
+    }
+
+    public static void copy(InputStream in, File to, long limit, String sha,
+                            LongConsumer progress, BooleanSupplier current) throws Exception {
+        checkDestination(current);
         File tmp=File.createTempFile("pw-", ".part",to.getParentFile());
         try {
             MessageDigest md=MessageDigest.getInstance("SHA-256");
@@ -171,6 +201,9 @@ public final class Transfer {
                 int machine=Short.toUnsignedInt(Short.reverseBytes(pe.readShort()));
                 if(machine!=0x14c && machine!=0x8664 && machine!=0xaa64)throw new IOException("Unsupported CPU");
             }
+            checkDestination(current);
+            if(java.nio.file.Files.isSymbolicLink(to.toPath()) || (to.exists() && !to.isFile()))
+                throw new IOException("The destination is a link or special file. The existing item was left in place.");
             if(!tmp.renameTo(to)) throw new IOException("Cannot install file");
         } finally {tmp.delete();}
     }
