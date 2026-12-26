@@ -403,35 +403,24 @@ public final class LiteActivity extends AppCompatActivity {
             action("Boot Windows 10-style desktop",true,()->launch("desktop"));
             action("Check startup files",false,this::checkStartupFiles);
             action("Local game saves",false,saves::show);
-            action("On startup   ·   "+(boot==1?"Desktop":boot==2 && installed?"Steam":"Launcher"),false,this::launcherOptions);
-            PowerManager power=getSystemService(PowerManager.class);
-            action("Quick graphics presets",false,()->new AlertDialog.Builder(this)
-                .setTitle("Global graphics · choose a preset")
-                .setItems(new String[]{"Low load · 960×540 → 720p · 30 FPS","Balanced · 1280×720 → 900p · 40 FPS",
-                    "Detail · 1280×720 → 1080p · 60 FPS"},(dialog,i)->{
-                    lite.setScreenSize(i==0?"960x540":GAME_SIZE);
-                    lite.setDXWrapperConfig(applyProfile(lite.getDXWrapperConfig(),i));
-                    lite.saveData();
-                    getSharedPreferences("output",0).edit().putInt("ceiling",new int[]{720,900,1080}[i])
-                        .putBoolean("adaptive",true).putBoolean("sharp",i!=0).apply();
-                    home();
-                    status.setText("Thermal scaling on · FSR "+(i==0?"off":"on")+" · Game overrides still apply");
-                }).setNegativeButton("Cancel",null).show());
-            action("Phone optimisation",false,this::phoneOptions);
-            action("Android Battery Saver   ·   "+(power.isPowerSaveMode()?"On":"Off")+"   ›",false,this::batterySettings);
-            row("Thermal scaling lowers output down to 720p when hot. Brightness and screen-awake settings apply only inside PixelWin. The optional Battery Saver cap is applied when launching a DXVK session. 50 FPS is a game cap, not a display refresh rate. "+
-                (power.isSustainedPerformanceModeSupported()?"Sustained mode may trade peak speed for steadier play. ":"")+
-                "Battery Saver is controlled in Android settings.",14,GRAY);
-            row(lite.getName()+" · #"+lite.id+"\n"+SteamLibrary.location(drive(""),homeClient),14,GRAY);
-            action("Search C: for Steam",false,this::searchSteamDrive);
-            action("Choose Steam location",false,this::chooseSteamLocation);
-            action("Find Steam in other environments",false,this::findSteamEnvironments);
             boolean pending=setupPending(lite.id);
             String progress=Transfer.steamProgress(getCacheDir());
-            if(installed)action("Open Steam",true,()->launch("steam",false,false,homeClient));
-            else if(!pending){
+            row("STEAM    /    "+lite.getName()+" · #"+lite.id,13,MINT).setLetterSpacing(.08f);
+            String fallback=installed?SteamLibrary.savedIssue(drive("")):"";
+            String location=SteamLibrary.location(drive(""),homeClient);
+            if(!fallback.isEmpty())location=fallback+"\nAlternative installation · "+location;
+            row(location,14,GRAY).setTextIsSelectable(true);
+            if(installed){
+                action("Open Steam",true,()->launch("steam",false,false,homeClient));
+                action("Installed Steam games",false,this::games);
+            }
+            action("Search C: for Steam",!installed,this::searchSteamDrive);
+            action("Steam troubleshooting",false,()->steamDiagnostics(homeClient));
+            action("Find Steam in other environments",false,this::findSteamEnvironments);
+            action("Choose Steam location",false,this::chooseSteamLocation);
+            if(!installed && !pending){
                 if(!progress.isEmpty())row(progress,14,GRAY);
-                action(progress.isEmpty()?"Install Steam from Valve":"Resume Steam download",true,this::installSteam);
+                action(progress.isEmpty()?"Install Steam from Valve":"Resume Steam download",false,this::installSteam);
             }
             if(pending){
                 row(installed?"A Steam installation was found. Try Open Steam to finish updating. Resume setup only if needed."
@@ -448,9 +437,7 @@ public final class LiteActivity extends AppCompatActivity {
                 .setMessage("Only the supported Valve installer will pass verification. Steam still needs internet to update. For repairs, back up saves and choose the existing Steam folder.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Choose file",(d,w)->pickProgram(STEAM_PICK)).show());
-            if(installed) action("Installed Steam games",false,this::games);
             {
-                action("Steam troubleshooting",false,()->steamDiagnostics(homeClient));
                 if(getSharedPreferences("startup",0).contains("steamWindows:"+lite.id)){
                     int sessionId=lite.id;
                     action("Clear last Steam session details",false,()->new AlertDialog.Builder(this)
@@ -517,6 +504,25 @@ public final class LiteActivity extends AppCompatActivity {
             if(drive("PixelWin.exe").isFile())action("Run last imported EXE",false,()->launch("import"));
             action("Game shortcuts",false,()->manager(R.id.main_menu_shortcuts));
             row("CONFIGURE",13,MINT).setLetterSpacing(.12f);
+            action("On startup   ·   "+(boot==1?"Desktop":boot==2 && installed?"Steam":"Launcher"),false,this::launcherOptions);
+            PowerManager power=getSystemService(PowerManager.class);
+            action("Quick graphics presets",false,()->new AlertDialog.Builder(this)
+                .setTitle("Global graphics · choose a preset")
+                .setItems(new String[]{"Low load · 960×540 → 720p · 30 FPS","Balanced · 1280×720 → 900p · 40 FPS",
+                    "Detail · 1280×720 → 1080p · 60 FPS"},(dialog,i)->{
+                    lite.setScreenSize(i==0?"960x540":GAME_SIZE);
+                    lite.setDXWrapperConfig(applyProfile(lite.getDXWrapperConfig(),i));
+                    lite.saveData();
+                    getSharedPreferences("output",0).edit().putInt("ceiling",new int[]{720,900,1080}[i])
+                        .putBoolean("adaptive",true).putBoolean("sharp",i!=0).apply();
+                    home();
+                    status.setText("Thermal scaling on · FSR "+(i==0?"off":"on")+" · Game overrides still apply");
+                }).setNegativeButton("Cancel",null).show());
+            action("Phone optimisation",false,this::phoneOptions);
+            action("Android Battery Saver   ·   "+(power.isPowerSaveMode()?"On":"Off")+"   ›",false,this::batterySettings);
+            row("Thermal scaling lowers output down to 720p when hot. Brightness and screen-awake settings apply only inside PixelWin. The optional Battery Saver cap is applied when launching a DXVK session. 50 FPS is a game cap, not a display refresh rate. "+
+                (power.isSustainedPerformanceModeSupported()?"Sustained mode may trade peak speed for steadier play. ":"")+
+                "Battery Saver is controlled in Android settings.",14,GRAY);
             SharedPreferences graphics=getSharedPreferences("output",0);
             boolean direct=graphics.getBoolean("direct",false);
             action("Lightweight launch · "+(direct?"On":"Off"),false,()->{

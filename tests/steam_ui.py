@@ -13,12 +13,34 @@ def launch():
     return screen("Boot Windows", "Check startup files")
 
 
+def phone_launch(installed):
+    adb("shell", "am", "force-stop", package)
+    adb("shell", "wm", "size", "1080x2400")
+    adb("shell", "wm", "density", "420")
+    launch()
+    if installed:
+        root = screen("Open Steam", "Installed Steam games", r"C:\My Games\Valve\Steam.exe",
+                      "Steam troubleshooting")
+        assert not any(node.get("text") == "Resume Steam setup" for node in root.iter("node"))
+        tap(root, "Steam troubleshooting")
+        tap(screen("Steam startup diagnostics", "Diagnostic launch", "Close"), "Close")
+    else:
+        root = screen("steam.exe missing", "Steam troubleshooting", "Search C: for Steam")
+        tap(root, "Search C: for Steam")
+        result = screen("Search complete", "Wine registry", r"C:\My Games\Valve\Steam.exe", "Close")
+        tap(result, "Close")
+        screen("Search complete", "Search C: for Steam")
+    print("Phone layout passed for", "selected Steam" if installed else "Steam discovery", flush=True)
+    adb("shell", "am", "force-stop", package)
+    adb("shell", "wm", "size", "1080x2600")
+    adb("shell", "wm", "density", "220")
+
+
 adb("shell", "am", "force-stop", package)
 result = adb("shell", "am", "instrument", "-w", "com.pixelwin.launchertest/.LauncherFixture")
 print(result.decode(), flush=True)
 assert b"fixture=ready" in result
-adb("shell", "wm", "size", "1080x2600")
-adb("shell", "wm", "density", "220")
+phone_launch(False)
 launch()
 tap(screen("Local game saves"), "Local game saves")
 tap(screen("Local game saves", "Back up", "Check or restore"), "Back up")
@@ -32,7 +54,7 @@ tap(location, "Save")
 home = screen("Open Steam", "Resume Steam setup", "Installed Steam games")
 tap(home, "Dismiss setup reminder")
 screen("Reminder dismissed")
-adb("shell", "am", "force-stop", package)
+phone_launch(True)
 launch()
 home = screen("Open Steam", "Installed Steam games")
 assert not any(node.get("text") == "Resume Steam setup" for node in home.iter("node"))
