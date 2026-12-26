@@ -40,6 +40,8 @@ The game list and pinned shortcuts recognise mixed-case manifest filenames. If a
 
 ## Developer checks
 
+The emulator job uses a separate test APK signed only for the disposable emulator. It creates a synthetic environment with an interrupted Steam setup, a registry suggestion and two game records. UI automation checks the review dialog, saved location, reminder dismissal, cold start and game library rescan. The test data contains no runnable guest code. The test APK is never included in the app download.
+
 The optional **Steam recovery endurance** workflow runs three serial batches in English, Turkish and Japanese JVM locales. Each batch tests 760 disconnects and uses a fresh child JVM per cycle. The child publishes its startup record before a 1.6-second offline interval. The parent checks the saved stage and delayed error separately from the JVM startup time. Allow around 70 minutes for a full run. No Steam account, game files or network drives are used.
 
 The host suite runs 30 Steam recovery cycles. Use `PW_RECOVERY_SAMPLE=1 bash tests/host.sh` for another 100 delayed cycles in each of the three locales, or select both runtime and recovery options on the Android workflow. These checks require two distinct DLL names on opposite sides of the interruption, without the private directory name. For an extended check on Linux, run `PW_CYCLES=2880 PW_PAUSE_MS=3000 bash tests/host.sh`. It uses synthetic files, cycles between three Wine homes, disconnects and restores a mapped drive, and checks saved data. The pause is in milliseconds per drive disconnect.

@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.pixelwin.launchertest">
+    <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="35"/>
+    <instrumentation android:name=".LauncherFixture" android:targetPackage="com.winlator.cmod"/>
+    <application android:label="PixelWin launcher test" android:testOnly="true"/>
+</manifest>
