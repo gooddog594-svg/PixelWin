@@ -131,9 +131,21 @@ public class SteamTest {
         Path damaged=steam.resolve("Steam.exe");
         byte[] badOffset=fixture(false);
         badOffset[63]=(byte)0xff;
+        byte[] badMachine=fixture(false);
+        badMachine[132]=0x64;
+        badMachine[133]=(byte)0xaa;
+        Files.write(damaged,badMachine);
+        if(!SteamLibrary.location(drive.toFile()).contains("unsupported CPU type"))
+            throw new AssertionError("unsupported client machine");
+        byte[] mixedHeader=fixture(false);
+        mixedHeader[132]=0x64;
+        mixedHeader[133]=(byte)0x86;
+        Files.write(damaged,mixedHeader);
+        if(!SteamLibrary.location(drive.toFile()).contains("inconsistent 32-bit and 64-bit headers"))
+            throw new AssertionError("mixed headers");
         byte[] dllImage=fixture(true);
         dllImage[151]=32;
-        for(byte[] invalidImage:new byte[][]{"broken".getBytes(),new byte[128],badOffset,dllImage,java.util.Arrays.copyOf(fixture(true),900)}){
+        for(byte[] invalidImage:new byte[][]{"broken".getBytes(),new byte[128],badOffset,badMachine,mixedHeader,dllImage,java.util.Arrays.copyOf(fixture(true),900)}){
             Files.write(damaged,invalidImage);
             if(SteamLibrary.client(drive.toFile())!=null)throw new AssertionError("invalid client");
             try{SteamLibrary.chooseClient(drive.toFile(),"C:/Program Files/Steam");throw new AssertionError("invalid selection");}
@@ -329,8 +341,25 @@ public class SteamTest {
         if(!SteamLibrary.fileReport(drive.toFile()).contains("steamui.dll  ·  incomplete executable data")
             || !SteamLibrary.searchClients(drive.toFile()).uiIssues.containsValue("incomplete executable data"))
             throw new AssertionError("truncated UI");
-        Files.write(uiFile,library(false));
-        System.out.println("Steam UI file type, truncation and recovery passed");
+        for(boolean x64:new boolean[]{true,false}){
+            Files.write(damaged,fixture(x64));
+            Files.write(uiFile,library(!x64));
+            String issue=x64?"32-bit DLL beside 64-bit steam.exe":"64-bit DLL beside 32-bit steam.exe";
+            if(SteamLibrary.hasUI(drive.toFile()) || SteamLibrary.startupHold(drive.toFile(),false)==null
+                || !SteamLibrary.fileReport(drive.toFile()).contains(issue)
+                || !SteamLibrary.location(drive.toFile()).contains(issue)
+                || !SteamLibrary.clientSummary(drive.toFile()).contains(issue)
+                || !SteamLibrary.searchClients(drive.toFile()).uiIssues.containsValue(issue))
+                throw new AssertionError("client and UI mismatch "+issue);
+            SteamLibrary.launch(drive.toFile(),"steam",false,damaged.toFile().getAbsolutePath());
+            Files.write(uiFile,library(x64));
+            if(!SteamLibrary.hasUI(drive.toFile()))throw new AssertionError("mismatch persisted after repair");
+        }
+        Files.write(steam.resolve("steamclient64.dll"),library(true));
+        if(!SteamLibrary.fileReport(drive.toFile()).contains("steamclient64.dll  ·  1024 bytes"))
+            throw new AssertionError("other Steam DLL mislabelled");
+        Files.delete(steam.resolve("steamclient64.dll"));
+        System.out.println("Steam UI file type, architecture, truncation and recovery passed");
         if(SteamLibrary.startupHold(drive.toFile(),false)!=null || SteamLibrary.startupHold(drive.toFile(),true)==null)
             throw new AssertionError("setup reminder");
         String report=SteamLibrary.fileReport(drive.toFile());
@@ -354,6 +383,9 @@ public class SteamTest {
         Files.write(complete.resolve("SteamUI.dll"),library(false));
         if(!SteamLibrary.location(drive.toFile()).equals("C:\\Games\\Steam\\Steam.exe"))
             throw new AssertionError("Incomplete copy shadowed the client with a UI");
+        Files.write(stub.resolveSibling("steamui.dll"),library(true));
+        if(!SteamLibrary.client(drive.toFile()).equals(complete.resolve("Steam.exe").toFile()))
+            throw new AssertionError("mismatched UI shadowed the working copy");
         java.io.File beforeCountdown=SteamLibrary.client(drive.toFile());
         if(SteamLibrary.startupHold(drive.toFile(),false,beforeCountdown)!=null)
             throw new AssertionError("stable countdown blocked");

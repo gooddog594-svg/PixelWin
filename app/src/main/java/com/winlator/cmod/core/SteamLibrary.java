@@ -64,44 +64,62 @@ public final class SteamLibrary {
     }
 
     // Check the Windows image layout only. This cannot establish publisher or authenticity.
+    private static final class ImageCheck {
+        final int bits;
+        final String problem;
+        ImageCheck(String problem) { this.problem=problem; bits=0; }
+        ImageCheck(int bits) { this.bits=bits; problem=null; }
+    }
+
     private static String imageProblem(File file) {
-        return imageProblem(file, false);
+        return checkImage(file,false).problem;
     }
 
-    private static boolean usableUI(File dir) {
-        return dllIssue(child(dir, "steamui.dll")) == null;
+    private static String uiIssue(File exe) {
+        ImageCheck image=checkImage(exe,false);
+        if (image.problem!=null) return "recheck steam.exe · "+image.problem;
+        return dllIssue(child(exe.getParentFile(),"steamui.dll"),image.bits);
     }
 
-    private static String dllIssue(File file) {
+    // Compare only the adjacent UI library. Steam also ships other DLLs in both widths.
+    private static String dllIssue(File file,int clientBits) {
         if (Files.isSymbolicLink(file.toPath())) return "symbolic link skipped";
         if (!file.exists()) return "missing";
         if (!file.isFile()) return "not a file";
         if (file.length() == 0) return "empty";
         if (!file.canRead()) return "unreadable";
-        return imageProblem(file, true);
+        ImageCheck ui=checkImage(file,true);
+        if (ui.problem!=null) return ui.problem;
+        if (clientBits!=0 && ui.bits!=clientBits)
+            return ui.bits+"-bit DLL beside "+clientBits+"-bit steam.exe";
+        return null;
     }
 
-    private static String imageProblem(File file, boolean dll) {
+    private static ImageCheck checkImage(File file, boolean dll) {
         try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
             long size = in.length();
-            if (size < 64) return "incomplete executable header";
-            if (in.readUnsignedShort() != 0x4d5a) return "invalid Windows executable";
+            if (size < 64) return new ImageCheck("incomplete executable header");
+            if (in.readUnsignedShort() != 0x4d5a) return new ImageCheck("invalid Windows executable");
             in.seek(60);
             long pe = Integer.toUnsignedLong(Integer.reverseBytes(in.readInt()));
-            if (pe < 64 || pe + 26 > size) return "invalid or truncated PE header";
+            if (pe < 64 || pe + 26 > size) return new ImageCheck("invalid or truncated PE header");
             in.seek(pe);
-            if (in.readInt() != 0x50450000) return "invalid PE signature";
-            in.seek(pe + 6);
+            if (in.readInt() != 0x50450000) return new ImageCheck("invalid PE signature");
+            int machine = Short.toUnsignedInt(Short.reverseBytes(in.readShort()));
             int count = Short.toUnsignedInt(Short.reverseBytes(in.readShort()));
             in.seek(pe + 20);
             int optional = Short.toUnsignedInt(Short.reverseBytes(in.readShort()));
             int flags = Short.toUnsignedInt(Short.reverseBytes(in.readShort()));
             int magic = Short.toUnsignedInt(Short.reverseBytes(in.readShort()));
             if ((flags & 0x2002) != (dll ? 0x2002 : 2) || (magic != 0x10b && magic != 0x20b))
-                return dll ? "not a Windows DLL" : "not a Windows application";
+                return new ImageCheck(dll ? "not a Windows DLL" : "not a Windows application");
+            if (machine != 0x14c && machine != 0x8664)
+                return new ImageCheck("unsupported CPU type for x86 or x64 Steam");
+            if ((machine == 0x14c) != (magic == 0x10b))
+                return new ImageCheck("inconsistent 32-bit and 64-bit headers");
             long table = pe + 24 + optional;
             if (optional < (magic == 0x10b ? 96 : 112) || count == 0 || count > 96 || table + count * 40L > size)
-                return "invalid or incomplete section table";
+                return new ImageCheck("invalid or incomplete section table");
             byte[] headers = new byte[count * 40];
             in.seek(table);
             in.readFully(headers);
@@ -109,11 +127,11 @@ public final class SteamLibrary {
             for (int i = 0; i < count; i++) {
                 long length = Integer.toUnsignedLong(sections.getInt(i * 40 + 16));
                 long offset = Integer.toUnsignedLong(sections.getInt(i * 40 + 20));
-                if (length > 0 && offset + length > size) return "incomplete executable data";
+                if (length > 0 && offset + length > size) return new ImageCheck("incomplete executable data");
             }
-            return null;
+            return new ImageCheck(machine == 0x14c ? 32 : 64);
         } catch (IOException | SecurityException unavailable) {
-            return "could not read executable";
+            return new ImageCheck("could not read executable");
         }
     }
 
@@ -138,7 +156,7 @@ public final class SteamLibrary {
             return "steam.exe missing from standard folders. Try Search C: for Steam.";
         }
         String path = drive.toPath().relativize(exe.toPath()).toString().replace('/', '\\');
-        String issue = dllIssue(child(exe.getParentFile(), "steamui.dll"));
+        String issue = uiIssue(exe);
         return "C:\\" + path + (issue == null ? "" : "\nCheck steamui.dll · " + issue);
     }
 
@@ -284,7 +302,7 @@ public final class SteamLibrary {
                                     String name="C:\\"+drive.toPath().relativize(exe.toPath()).toString().replace('/', '\\');
                                     if(name.length()>400 || !resolveCustom(drive,name).equals(exe))
                                         throw new IOException("Unsupported Steam location");
-                                    String issue=dllIssue(child(exe.getParentFile(),"steamui.dll"));
+                                    String issue=uiIssue(exe);
                                     result.registered.add(name);
                                     result.paths.put(name,issue==null);
                                     if(issue!=null)result.uiIssues.put(name,issue);
@@ -358,13 +376,13 @@ public final class SteamLibrary {
                         if (folders >= 4096) result.incomplete("Reached the 4,096 folder limit.");
                         else { queue.add(file); folders++; }
                     } else if (clientName) {
-                        String problem = imageProblem(file);
-                        if (problem != null) { result.skip(drive, file, problem); continue; }
+                        ImageCheck image = checkImage(file,false);
+                        if (image.problem != null) { result.skip(drive, file, image.problem); continue; }
                         String name = "C:\\" + drive.toPath().relativize(path).toString().replace('/', '\\');
                         try {
                             if (file.equals(resolveCustom(drive, name))) {
                                 File ui = child(folder, "steamui.dll");
-                                String issue = dllIssue(ui);
+                                String issue = dllIssue(ui,image.bits);
                                 result.paths.put(name, issue == null);
                                 if (issue != null) result.uiIssues.put(name, issue);
                             }
@@ -427,9 +445,10 @@ public final class SteamLibrary {
         File fallback = null;
         for (String path : CLIENTS) {
             File exe = standardClient(drive, path);
-            if (exe == null || !readable(exe) || imageProblem(exe) != null) continue;
-            File dir = exe.getParentFile();
-            if (usableUI(dir)) return exe;
+            if (exe == null || !readable(exe)) continue;
+            ImageCheck image = checkImage(exe,false);
+            if (image.problem != null) continue;
+            if (dllIssue(child(exe.getParentFile(),"steamui.dll"),image.bits) == null) return exe;
             if (fallback == null) fallback = exe;
         }
         // Keep a bootstrap-only client available so Steam can finish its update.
@@ -662,7 +681,7 @@ public final class SteamLibrary {
         if (current == null) return missingClient(drive);
         if (expectedClient != null && !current.equals(expectedClient))
             return "Automatic startup paused. Steam location changed. Check Choose Steam location.";
-        if (!usableUI(current.getParentFile()))
+        if (uiIssue(current)!=null)
             return "Automatic startup paused. " + location(drive,current)
                 + "\nOpen Steam manually to finish updating or check Steam troubleshooting.";
         return null;
@@ -680,7 +699,8 @@ public final class SteamLibrary {
         for (String name : new String[]{"steam.exe", "steamui.dll", "steamclient.dll", "steamclient64.dll"}) {
             File f = child(folder, name);
             report.append("\n").append(name).append("  ·  ");
-            String issue = name.endsWith(".dll") ? dllIssue(f) : executableStatus(f);
+            String issue = name.equals("steamui.dll") ? uiIssue(exe) :
+                name.endsWith(".dll") ? dllIssue(f,0) : executableStatus(f);
             if (issue == null || "present".equals(issue)) report.append(f.length()).append(" bytes");
             else report.append(issue);
         }
@@ -690,7 +710,7 @@ public final class SteamLibrary {
     public static boolean hasUI(File drive) {
         File exe = client(drive);
         if (exe == null) return false;
-        return usableUI(exe.getParentFile());
+        return uiIssue(exe)==null;
     }
 
     // Steam needs its own working directory, not Wine's system32 or the desktop.
@@ -698,7 +718,7 @@ public final class SteamLibrary {
         File exe = client(drive);
         if (exe == null) return "Steam executable missing.";
         File ui = child(exe.getParentFile(), "steamui.dll");
-        String issue = dllIssue(ui);
+        String issue = uiIssue(exe);
         if (issue != null) return "steamui.dll failed file checks: " + issue + ". Let Steam finish updating or rerun setup in the same folder.";
         return "steamui.dll is present (" + ui.length() + " bytes). If it fails to load, check Wine DLL diagnostics.";
     }

@@ -201,6 +201,10 @@ public class SteamRecoverySoak {
                 check(!StartupAttempt.setupReachedClient(c.toFile(),generation,generation,windows),
                         cycle,"empty client cleared setup reminder");
                 Files.write(exe,SteamTest.fixture(true));
+                check(SteamLibrary.startupHold(c.toFile(),false)!=null
+                    && SteamLibrary.clientStatus(c.toFile()).contains("32-bit DLL beside 64-bit steam.exe"),
+                        cycle,"mismatched update");
+                Files.write(client.resolve("steamui.dll"),SteamTest.library(true));
                 SteamLibrary.launch(c.toFile(),"game:"+id,false,exe.toAbsolutePath().toString());
                 check(SteamLibrary.startupHold(c.toFile(),false)==null,cycle,"client recovery");
                 check(SteamLibrary.catalog(c.toFile(),mappings,report).containsKey(id)

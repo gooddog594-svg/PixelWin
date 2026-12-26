@@ -219,6 +219,15 @@ public class AndroidSmoke {
         frames|=StartupAttempt.CLIENT;
         check(!StartupAttempt.setupReachedClient(root,"new","old",frames)
             && StartupAttempt.setupReachedClient(root,"new","new",frames),"setup session isolation");
+        byte[] x64UI=fixture(true);
+        x64UI[151]=32;
+        Files.write(custom.resolve("SteamUI.dll"),x64UI);
+        check(!StartupAttempt.setupReachedClient(root,"new","new",frames)
+            && SteamLibrary.startupHold(root,false)!=null
+            && SteamLibrary.fileReport(root).contains("64-bit DLL beside 32-bit steam.exe")
+            && SteamLibrary.searchClients(root).uiIssues.containsValue("64-bit DLL beside 32-bit steam.exe"),
+            "mixed Steam UI architecture");
+        System.out.println("Android named mismatched 32-bit Steam and 64-bit UI files");
         Files.write(custom.resolve("SteamUI.dll"),new byte[0]);
         check(!StartupAttempt.setupReachedClient(root,"new","new",frames),"empty DLL dismissed setup");
         System.out.println("Android setup reminder survived generic frames, stale sessions and damaged UI");
@@ -230,7 +239,7 @@ public class AndroidSmoke {
         check(launch.command.endsWith("Steam.exe -applaunch 10"), "game command");
         Files.createDirectories(drive.resolve("Steam"));
         Files.write(drive.resolve("Steam/steam.exe"), fixture(true));
-        Files.write(drive.resolve("Steam/steamui.dll"), dll);
+        Files.write(drive.resolve("Steam/steamui.dll"), x64UI);
         Path packages=Files.createDirectories(custom.resolve("Package"));
         Files.write(packages.resolve("private"),new byte[]{1,2,3});
         String stats=SteamLibrary.packageSummary(root);
