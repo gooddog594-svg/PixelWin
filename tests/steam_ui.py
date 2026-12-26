@@ -1,4 +1,5 @@
 """UI coverage on the disposable Android 17 emulator with LauncherFixture installed."""
+import re
 from launcher import adb, screen, tap
 
 if not any(adb("shell", "getprop", key).strip() == b"1" for key in ("ro.kernel.qemu", "ro.boot.qemu")):
@@ -43,3 +44,44 @@ tap(details, "Rescan")
 tap(screen("Fixture Game", "Favourites only", "Close"), "Close")
 screen("Open Steam")
 print("Android Steam recovery UI, saved selection and library rescan passed", flush=True)
+
+
+def choose_row(root, starts):
+    # List entries often delegate clicks to a containing row.
+    for node in root.iter("node"):
+        if node.get("text", "").startswith(starts):
+            left, top, right, bottom = map(int, re.findall(r"\d+", node.attrib["bounds"]))
+            if right > left and bottom > top:
+                adb("shell", "input", "tap", str((left+right)//2), str((top+bottom)//2))
+                return
+    raise AssertionError("No row beginning with "+starts)
+
+
+def select_archive():
+    tap(screen("Local game saves"), "Local game saves")
+    tap(screen("Check or restore", "Back up"), "Check or restore")
+    choose_row(screen("PixelWin-save-"), "PixelWin-save-")
+
+
+# This emulator has no accounts or host storage. Write only to its local Downloads.
+tap(screen("Local game saves"), "Local game saves")
+tap(screen("Check or restore", "Back up"), "Back up")
+choose_row(screen("Saved Games/Test Game"), "Saved Games/Test Game")
+picker = screen("Downloads", "PixelWin-save-", "Save")
+tap(picker, "Save")
+screen("Backup written and verified", "1 file", "3 bytes")
+select_archive()
+conflict = screen("Save backup", "already exists", "Close")
+assert not any(node.get("text", "").casefold() == "restore" for node in conflict.iter("node"))
+tap(conflict, "Close")
+tap(screen("Find Steam in other environments"), "Find Steam in other environments")
+choose_row(screen("Windows environments", "Restore test"), "Restore test")
+tap(screen("Switch Windows environment?", "Switch"), "Switch")
+screen("Using Restore test")
+select_archive()
+tap(screen("Save backup", "Test Game", "Restore"), "Restore")
+screen("Restored in environment #8", "3 bytes")
+tap(screen("Local game saves"), "Local game saves")
+tap(screen("Check or restore", "Back up"), "Back up")
+tap(screen("Saved Games/Test Game", "Cancel"), "Cancel")
+print("Android system picker export, readback, no overwrite and cross-environment restore passed", flush=True)

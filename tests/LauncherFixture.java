@@ -63,6 +63,9 @@ public final class LauncherFixture extends Instrumentation {
                 if(name.contains("/bin/") && !file.toFile().setExecutable(true,true))
                     throw new IOException("Fixture permissions");
             }
+            Path other=image.resolve("home/xuser-8");
+            write(other.resolve(".container"),"{\"name\":\"Restore test\",\"wineVersion\":\"proton-9.0-arm64ec\",\"screenSize\":\"1280x720\"}".getBytes());
+            Files.createDirectories(other.resolve(".wine/drive_c/windows"));
             Path home=image.resolve("home/xuser-7");
             write(home.resolve(".container"),"{\"name\":\"Recovery test\",\"wineVersion\":\"proton-9.0-arm64ec\",\"screenSize\":\"1280x720\"}".getBytes());
             Path drive=home.resolve(".wine/drive_c");
