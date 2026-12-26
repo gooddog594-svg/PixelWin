@@ -13,7 +13,7 @@ import android.view.View;
 import androidx.annotation.Nullable;
 
 import com.winlator.cmod.R;
-import com.winlator.cmod.contentdialog.DebugDialog;
+
 import com.winlator.cmod.core.UnitUtils;
 import com.winlator.cmod.math.Mathf;
 
@@ -32,9 +32,11 @@ public class LogView extends View {
     private final PointF scrollSize = new PointF();
     private boolean isActionDown = false;
     private static String fileName;
-    private boolean scrollingHorizontally = false;
-    private boolean scrollingVertically = false;
+    private volatile boolean scrollingHorizontally = false;
+    private volatile boolean scrollingVertically = false;
     private final Object lock = new Object();
+    private boolean sizeDirty;
+    private boolean paused;
 
     public LogView(Context context) {
         this(context, null);
@@ -55,7 +57,7 @@ public class LogView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        computeScrollSize();
+        synchronized (lock) { computeScrollSize(); }
     }
 
     @Override
@@ -67,6 +69,10 @@ public class LogView extends View {
         if (width == 0 || height == 0) return;
         
         synchronized (lock) {
+            if (sizeDirty) {
+                computeScrollSize();
+                sizeDirty = false;
+            }
             paint.setStyle(Paint.Style.FILL);
 
             if (lines.isEmpty()) {
@@ -169,20 +175,34 @@ public class LogView extends View {
     public void clear() {
         synchronized (lock) {
             lines.clear();
+            sizeDirty = true;
         }
         postInvalidate();
     }
 
+    public void setPaused(boolean value) {
+        synchronized (lock) { paused = value; }
+    }
+
+    public boolean isPaused() {
+        synchronized (lock) { return paused; }
+    }
+
     public void append(String line) {
         synchronized (lock) {
+            if (paused || scrollingHorizontally || scrollingVertically) return;
             if (lines.size() >= 1000) lines.remove(0);
             lines.add("["+DateFormat.format("HH:mm:ss", System.currentTimeMillis())+"]  "+line.replace("\n", ""));
-            computeScrollSize();
+            // Wine can emit thousands of lines before a frame is drawn.
+            // Only the UI thread should measure text or move the viewport.
+            if (!sizeDirty) postInvalidateOnAnimation();
+            sizeDirty = true;
         }
     }
 
     public static void setFilename(String file) {
-        fileName = file.substring(0, file.lastIndexOf("."));
+        int dot = file.lastIndexOf('.');
+        fileName = dot > 0 ? file.substring(0, dot) : file;
     }
 
     public static File getLogFile() {
@@ -210,14 +230,12 @@ public class LogView extends View {
                     if (Math.abs(dy) > 10) scrollingVertically = true;
 
                     if (scrollingHorizontally) {
-                        DebugDialog.setPaused(true);
                         scrollPosition.x = Mathf.clamp(scrollPosition.x - dx, 0, getScrollMaxLeft());
                         lastPoint.set(event.getX(), event.getY());
                         invalidate();
                     }
 
                     if (scrollingVertically) {
-                        DebugDialog.setPaused(true);
                         scrollPosition.y = Mathf.clamp(scrollPosition.y - dy, 0, getScrollMaxTop());
                         lastPoint.set(event.getX(), event.getY());
                         invalidate();
@@ -225,7 +243,9 @@ public class LogView extends View {
                 }
                 break;
             case MotionEvent.ACTION_UP:
-                DebugDialog.setPaused(false);
+            case MotionEvent.ACTION_CANCEL:
+                scrollingHorizontally = false;
+                scrollingVertically = false;
                 isActionDown = false;
                 break;
         }

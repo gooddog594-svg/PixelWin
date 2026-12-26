@@ -19,7 +19,6 @@ import java.io.IOException;
 
 public class DebugDialog extends ContentDialog implements Callback<String> {
     private final LogView logView;
-    private static boolean paused = false;
     private LogTail logTail;
     private static final int MAX_CHARS = 262144;
 
@@ -39,8 +38,8 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
         View toolbarView = LayoutInflater.from(context).inflate(R.layout.debug_toolbar, llBottomBarPanel, false);
         toolbarView.findViewById(R.id.BTClear).setOnClickListener((v) -> logView.clear());
         toolbarView.findViewById(R.id.BTPause).setOnClickListener((v) -> {
-            setPaused(!paused);
-            ((ImageButton)v).setImageResource(getPaused() ? R.drawable.icon_play : R.drawable.icon_pause);
+            logView.setPaused(!logView.isPaused());
+            ((ImageButton)v).setImageResource(logView.isPaused() ? R.drawable.icon_play : R.drawable.icon_pause);
         });
         llBottomBarPanel.addView(toolbarView);
         try {
@@ -54,7 +53,7 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
     @Override
     public synchronized void call(final String line) {
         String bounded = line.length() > 4096 ? line.substring(0,4096) : line;
-        if (!getPaused()) logView.append(bounded+"\n");
+        logView.append(bounded);
         if (logTail == null) return;
         try {
             // Keep the tail: the failure usually comes after the bound.
@@ -70,13 +69,5 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
         if (logTail == null) return;
         logTail.close();
         logTail = null;
-    }
-
-    public static void setPaused(boolean cond) {
-        paused = cond;
-    }
-    
-    public static boolean getPaused() {
-        return paused;
     }
 }

@@ -31,6 +31,24 @@ public final class LogTail {
         this.writer = new BufferedWriter(new FileWriter(file));
     }
 
+    // Bound memory even when an older build left a very large log.
+    public static String readRecent(File file, int maxChars) throws IOException {
+        if (maxChars < MAX_LINE_CHARS || maxChars > 1048576)
+            throw new IllegalArgumentException("Invalid log limit");
+        try (java.io.RandomAccessFile in = new java.io.RandomAccessFile(file, "r")) {
+            long length = in.length();
+            int count = (int)Math.min(length, 4L * maxChars);
+            in.seek(length - count);
+            byte[] data = new byte[count];
+            in.readFully(data);
+            String text = new String(data, java.nio.charset.StandardCharsets.UTF_8);
+            if (length == count && text.length() <= maxChars) return text;
+            int start = Math.max(0, text.length() - maxChars + OMITTED.length());
+            if (start < text.length() && Character.isLowSurrogate(text.charAt(start))) start++;
+            return OMITTED + text.substring(start);
+        }
+    }
+
     public synchronized void append(String line) throws IOException {
         if (writer == null) return;
         String bounded = line.length() > MAX_LINE_CHARS ? line.substring(0, MAX_LINE_CHARS) : line;

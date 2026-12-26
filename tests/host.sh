@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Run every host test from a checkout with a JDK 17.
-# CI runs the same tests individually; this is the one-command local version,
-# including LogTailTest.
+# The Android workflow invokes this script too.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)
@@ -13,6 +12,7 @@ run() {
     java -cp "$out" "$1"
 }
 run TransferTest Transfer
+run EnvironmentTest EnvironmentManager
 run SteamTest SteamLibrary
 run ScaleTest OutputScale
 run LiteRecoveryTest LiteRecovery

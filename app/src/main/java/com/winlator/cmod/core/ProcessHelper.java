@@ -78,7 +78,7 @@ public abstract class ProcessHelper {
 
 
         // Store env vars for future use
-        EnvironmentManager.setEnvVars(envp);
+        java.util.Map<String, String> launchEnv = EnvironmentManager.setEnvVars(envp);
 
         int pid = -1;
         try {
@@ -88,7 +88,7 @@ public abstract class ProcessHelper {
             Log.d("ProcessHelper", "Starting process...");
             ProcessBuilder pb = new ProcessBuilder(splitCommand);
             pb.directory(workingDir);
-            pb.environment().putAll(EnvironmentManager.getEnvVars());
+            pb.environment().putAll(launchEnv);
             if (debugCallbacks.isEmpty()) {
                 File null_file = new File("/dev/null");
                 pb.redirectError(null_file);

@@ -1,6 +1,13 @@
-# PixelWin 0.1.28-dev · experimental ARM64 build
+# PixelWin 0.1.29-dev · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. No Android device was available for testing. Do not rely on the preview for important files or Steam credentials.
+
+## Steam startup changes in 0.1.29
+
+- PixelWin checks five Steam locations on C drive. It prefers a client with readable, nonempty `steamui.dll` and `bin\FileSystem_stdio.dll`. If none has both, it still lets Steam run its updater.
+- The launch command and Wine DLL search path use the same Steam folder. Existing Wine search paths are preserved. Each process gets its own environment snapshot.
+- Open **Steam troubleshooting** to check the two DLLs. **Diagnostic launch** uses normal Steam settings even if safe mode is saved. After exiting, **View last Wine debug log** can identify missing dependencies. A present DLL can still be damaged or incompatible.
+- If Steam reports missing files, allow updates to complete. If setup was interrupted, back up local saves and use **Run Steam setup again** in the folder shown in the report. Keep the existing environment.
 
 ## Changes in 0.1.6
 

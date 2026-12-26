@@ -78,6 +78,7 @@ import com.winlator.cmod.core.AppUtils;
 import com.winlator.cmod.core.DefaultVersion;
 import com.winlator.cmod.core.EnvVars;
 import com.winlator.cmod.core.EnvironmentManager;
+import com.winlator.cmod.core.SteamLibrary;
 import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.KeyValueSet;
 import com.winlator.cmod.core.OnExtractFileListener;
@@ -1673,6 +1674,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         guestProgramLauncherComponent = bionicLauncher;
         glibcLauncher = null; // We're not using glibc in this case
 
+        SteamLibrary.Launch steamLaunch = null;
         // Additional container checks and environment configuration
         if (container != null) {
             if (Byte.parseByte(startupSelection) == Container.STARTUP_SELECTION_AGGRESSIVE) {
@@ -1684,9 +1686,14 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             bionicLauncher.setContainer(this.container);
             bionicLauncher.setWineInfo(this.wineInfo);
             boolean wow64Mode = container.isWoW64Mode();
+            if (shortcut == null) {
+                steamLaunch = SteamLibrary.launch(new File(container.getRootDir(), ".wine/drive_c"),
+                        getIntent().getStringExtra("pixelwin"),
+                        getIntent().getBooleanExtra("steam_safe_mode", false));
+            }
             // Construct the guest executable command
             String guestExecutable = com.winlator.cmod.core.SteamLibrary.wineCommand(
-                    directLaunch, xServer.screenInfo.toString(), getWineStartCommand());
+                    directLaunch, xServer.screenInfo.toString(), getWineStartCommand(steamLaunch));
 
             // Set up the guest program parameters
             guestProgramLauncherComponent.setWoW64Mode(wow64Mode);
@@ -1796,10 +1803,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         // Let Box64 inside Wine see this config
         envVars.put("BOX64_RCFILE", file.getAbsolutePath());
 
-        String steamPath = com.winlator.cmod.core.SteamLibrary.winePath(
-                new File(container.getRootDir(), ".wine/drive_c"),
-                getIntent().getStringExtra("pixelwin"), envVars.get("WINEPATH"));
-        if (!steamPath.isEmpty()) envVars.put("WINEPATH", steamPath);
+        if (steamLaunch != null)
+            envVars.put("WINEPATH", steamLaunch.winePath(envVars.get("WINEPATH")));
 
         // Pass final envVars to the launcher
         if (directLaunch) {
@@ -2707,7 +2712,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         return getIntent().getBooleanExtra("generate_wineprefix", false);
     }
 
-    private String getWineStartCommand() {
+    private String getWineStartCommand(SteamLibrary.Launch steamLaunch) {
         // Initialize overrideEnvVars if not already done
         EnvVars envVars = getOverrideEnvVars();
 
@@ -2741,11 +2746,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             else if ("notepad".equals(launch)||"taskmgr".equals(launch)||"winecfg".equals(launch))
                 args = "\""+launch+".exe\"";
             else if ("probe".equals(launch)) args = "\"C:\\PixelProbe.exe\"";
-            else if ("steam".equals(launch) || (launch!=null && launch.startsWith("game:")
-                    && com.winlator.cmod.core.SteamLibrary.valid(launch.substring(5))))
-                args = com.winlator.cmod.core.SteamLibrary.command(
-                        new File(container.getRootDir(), ".wine/drive_c"),launch,
-                        getIntent().getBooleanExtra("steam_safe_mode", false));
+            else if (steamLaunch != null) args = steamLaunch.command;
             else if ("import".equals(launch)) args = "\"C:\\PixelWin.exe\"";
             else if (envVars.has("EXTRA_EXEC_ARGS")) {
                 args += " " + envVars.get("EXTRA_EXEC_ARGS");

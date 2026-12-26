@@ -213,7 +213,7 @@ public final class LiteActivity extends AppCompatActivity {
         desktop.setOrientation(LinearLayout.VERTICAL);
         desktop.addView(root,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(desktop);
-        row("PIXELWIN    /    0.1.28    DEV",12,MINT).setLetterSpacing(.14f);
+        row("PIXELWIN    /    0.1.29    DEV",12,MINT).setLetterSpacing(.14f);
         row("PixelWin Lite",35,Color.WHITE).setTypeface(Typeface.DEFAULT_BOLD);
         status=row(Build.MODEL+"   ·   "+Build.SOC_MODEL+"   ·   Android "+Build.VERSION.RELEASE,15,GRAY);
         lite=null;
@@ -261,31 +261,20 @@ public final class LiteActivity extends AppCompatActivity {
                     .setTitle("Steam startup diagnostics")
                     .setMessage(com.winlator.cmod.core.SteamLibrary.clientStatus(drive(""))+
                         "\nFree storage: "+drive("").getUsableSpace()/1000000+" MB"+
-                        "\n\nTry the diagnostic launch. If Steam shows an error, open the in-session Logs menu and inspect Wine errors. Logs may contain private paths or account details; review before sharing."+
+                        "\n\nDiagnostic launch uses normal Steam settings even if safe mode is saved. If Steam shows an error, open the in-session Logs menu and inspect Wine errors. Logs may contain private paths or account details; review before sharing."+
                         "\n\nSafe-mode launch also disables Steam's browser sandbox and GPU process, which are common Wine failure points. Use it to test startup, not as the everyday way to browse the store."+
                         "\n\nSteam safe mode preference: "+(getSharedPreferences("output",0).getBoolean("steamSafeMode",false)?"On":"Off")+" (Configure).")
                     .setNegativeButton("Close",null)
                     .setNeutralButton("Safe-mode launch",(d,w)->launch("steam",true,true))
                     .setPositiveButton("Diagnostic launch",(d,w)->launch("steam",true,false)).show());
-                if(new File(getFilesDir(),"last-wine-debug.txt").isFile())
-                    action("View last Wine debug log",false,()->task(()->{},()->{
-                        try {
-                            String log=new String(java.nio.file.Files.readAllBytes(new File(getFilesDir(),"last-wine-debug.txt").toPath()),java.nio.charset.StandardCharsets.UTF_8);
-                            TextView details=new TextView(this);
-                            details.setTextIsSelectable(true);
-                            details.setText(com.winlator.cmod.core.SteamLibrary.diagnosticHint(log)+"\n\n"+(log.isEmpty()?"No Wine debug output captured.":log));
-                            ScrollView scroll=new ScrollView(this);
-                            scroll.addView(details);
-                            new AlertDialog.Builder(this).setTitle("Wine debug log · review before sharing")
-                                .setView(scroll).setPositiveButton("Close",null).show();
-                        } catch(IOException e){error(e.toString());}
-                    }));
                 action("Run Steam setup again",false,()->new AlertDialog.Builder(this)
                     .setTitle("Run Valve’s installer again?")
                     .setMessage("Use this if Steam setup was interrupted. Choose your existing Steam folder in the installer. Back up local saves first.")
                     .setNegativeButton("Cancel",null)
                     .setPositiveButton("Run setup",(dialog,which)->installSteam()).show());
             }
+            if(new File(getFilesDir(),"last-wine-debug.txt").isFile())
+                action("View last Wine debug log",false,this::showWineLog);
             action("Test x64 and Direct3D 11",false,()->task(()->{
                 try(InputStream in=getAssets().open("PixelProbe.exe")){
                     Transfer.copy(in,drive("PixelProbe.exe"),1048576,null,this::progress);
@@ -399,6 +388,26 @@ public final class LiteActivity extends AppCompatActivity {
         menu.setOnMenuItemClickListener(item->{if(!busy)tasks[item.getItemId()-1].run();return true;});
         menu.show();
     }
+    private void showWineLog(){
+        String[] report = new String[1];
+        task(()->{
+            File file = new File(getFilesDir(),"last-wine-debug.txt");
+            String log = com.winlator.cmod.core.LogTail.readRecent(file,262144);
+            report[0] = com.winlator.cmod.core.SteamLibrary.diagnosticHint(log)+"\n\n"+
+                (log.isEmpty() ? "No Wine debug output captured." : log);
+        },()->{
+            status.setText("Wine log loaded");
+            if (isFinishing() || !foreground) return;
+            TextView details = new TextView(this);
+            details.setTextIsSelectable(true);
+            details.setText(report[0]);
+            ScrollView scroll = new ScrollView(this);
+            scroll.addView(details);
+            new AlertDialog.Builder(this).setTitle("Wine debug log · review before sharing")
+                .setView(scroll).setPositiveButton("Close",null).show();
+        });
+    }
+
     private void installSteam(){
         final long size=2380800L;
         File target=drive("SteamSetup.exe");
@@ -521,7 +530,7 @@ public final class LiteActivity extends AppCompatActivity {
     void launch(String target){ launch(target,false,false); }
     void launch(String target,boolean diagnostics,boolean requestedSafeMode){
         final boolean safeMode=com.winlator.cmod.core.SteamLibrary.safeMode(target,requestedSafeMode,
-            getSharedPreferences("output",0).getBoolean("steamSafeMode",false));
+            !diagnostics && getSharedPreferences("output",0).getBoolean("steamSafeMode",false));
         if(("steam".equals(target)||target.startsWith("game:")) && !steamInstalled()){
             error("Steam was moved or removed. Check its installation.");
             return;

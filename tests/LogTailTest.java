@@ -53,6 +53,15 @@ public class LogTailTest {
         if(!singleKept.contains("y".repeat(100)) || singleKept.length()>4096+64)
             throw new AssertionError("single long line lost or unbounded: "+singleKept.length());
 
+        if(!LogTail.readRecent(small.toFile(),4096).equals("first line\nsecond line\n"))
+            throw new AssertionError("short log read");
+        Path legacy=dir.resolve("legacy.txt");
+        Files.writeString(legacy,"old".repeat(10000)+"🚀".repeat(3000)+"Failed to load steamui.dll");
+        String recent=LogTail.readRecent(legacy.toFile(),4096);
+        if(recent.length()>4096 || !recent.endsWith("Failed to load steamui.dll")
+            || recent.contains("\ufffd") || !recent.startsWith("[earlier log lines omitted]"))
+            throw new AssertionError("legacy log truncation");
+
         System.out.println("Log tail, bound, marker and close checks passed");
     } finally {
         try(var paths=Files.walk(dir)){

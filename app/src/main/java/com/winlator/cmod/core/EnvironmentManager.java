@@ -1,24 +1,29 @@
 package com.winlator.cmod.core;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
-public class EnvironmentManager {
-    private static final Map<String, String> envVars = new HashMap<>();
+public final class EnvironmentManager {
+    private static volatile Map<String, String> latest = Collections.emptyMap();
 
-    public static void setEnvVars(String[] envp) {
-        envVars.clear();
+    // Return this launch's snapshot directly. Reading the global value back
+    // could pick up an audio service launch between setEnvVars and exec.
+    public static Map<String, String> setEnvVars(String[] envp) {
+        Map<String, String> values = new HashMap<>();
         if (envp != null) {
             for (String entry : envp) {
-                String[] parts = entry.split("=", 2);
-                if (parts.length == 2) {
-                    envVars.put(parts[0], parts[1]);
-                }
+                int separator = entry.indexOf('=');
+                if (separator > 0)
+                    values.put(entry.substring(0, separator), entry.substring(separator + 1));
             }
         }
+        Map<String, String> snapshot = Collections.unmodifiableMap(values);
+        latest = snapshot;
+        return snapshot;
     }
 
     public static Map<String, String> getEnvVars() {
-        return new HashMap<>(envVars);
+        return new HashMap<>(latest);
     }
 }

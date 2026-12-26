@@ -48,7 +48,15 @@ public class SteamTest {
         if(!SteamLibrary.hasGame(drive.toFile(),"10") || !SteamLibrary.hasGame(drive.toFile(),"20")
            || SteamLibrary.hasGame(drive.toFile(),"30") || SteamLibrary.hasGame(drive.toFile(),"20 -bad"))
             throw new AssertionError("shortcut lookup");
-        Files.delete(extra.resolve("appmanifest_20.acf"));
+        Files.writeString(apps.resolve("libraryfolders.vdf"),"\"path\" \"c:/gAmEs\"\n");
+        Path upper=extra.resolve("AppManifest_20.ACF");
+        Files.move(extra.resolve("appmanifest_20.acf"),upper);
+        Files.createSymbolicLink(apps.resolve("appmanifest_30.acf"),outside.resolve("appmanifest_30.acf"));
+        Files.writeString(apps.resolve("appmanifest_40.acf"),String.format(sample,"40","-1"));
+        if(!SteamLibrary.installed(drive.toFile()).equals(Map.of("10","Test game","20","Test game"))
+            || !SteamLibrary.hasGame(drive.toFile(),"20") || SteamLibrary.hasGame(drive.toFile(),"30"))
+            throw new AssertionError("mixed case, invalid flags or linked manifest");
+        Files.delete(upper);
         if(SteamLibrary.hasGame(drive.toFile(),"20"))throw new AssertionError("removed game");
         if(!SteamLibrary.command(drive.toFile(),"game:20").equals("/dir \"C:\\Program Files\\Steam\" \"Steam.exe\" -applaunch 20"))
             throw new AssertionError("Steam command");
@@ -90,11 +98,16 @@ public class SteamTest {
         Files.writeString(stale,"test");
         String root="C:\\Program Files\\Steam";
         if(!SteamLibrary.client(drive.toFile()).equals(steam.resolve("Steam.exe").toFile())
-           || !SteamLibrary.winePath(drive.toFile(),"game:20","extra").equals(root+";"+root+"\\bin;extra")
-           || !SteamLibrary.winePath(drive.toFile(),"steam","").equals(root+";"+root+"\\bin")
-           || !SteamLibrary.winePath(drive.toFile(),"setup","extra").equals("extra")
-           || !SteamLibrary.winePath(drive.toFile(),"desktop","").isEmpty())
+           || !SteamLibrary.launch(drive.toFile(),"game:20",false).winePath("extra").equals(root+";"+root+"\\bin;extra")
+           || !SteamLibrary.launch(drive.toFile(),"steam",false).winePath("").equals(root+";"+root+"\\bin")
+           || SteamLibrary.launch(drive.toFile(),"setup",false)!=null
+           || SteamLibrary.launch(drive.toFile(),"desktop",false)!=null)
             throw new AssertionError("Steam module search path or client selection");
+        var pending=SteamLibrary.launch(drive.toFile(),"steam",false);
+        Files.writeString(fs,"");
+        if(!pending.command.contains(root) || !pending.winePath("").startsWith(root+";"))
+            throw new AssertionError("Steam updater changed an in-flight launch");
+        Files.writeString(fs,"test");
         Files.delete(stale);
         if(!SteamLibrary.diagnosticHint("Fatal Error: Could not load module 'bin/FileSystem_stdio.dll'").contains("FileSystem_stdio.dll")
            || !SteamLibrary.diagnosticHint("import_dll Library tier0_s.dll (which is needed by steamui.dll) not found").contains("tier0_s.dll")
@@ -130,6 +143,16 @@ public class SteamTest {
            || !SteamLibrary.diagnosticHint("steamwebhelper.exe crashed").contains("browser helper")
            || !SteamLibrary.diagnosticHint("fixme:thing unrelated").startsWith("No known"))
             throw new AssertionError("diagnostic hint");
+        String dependencyLog="import_dll Library optional.dll not found\n"+
+            "err:module:import_dll Library tier0_s.dll (which is needed by L\"C:/private/bin/FileSystem_stdio.dll\") not found\n"+
+            "import_dll Library noise.dll not found\nFailed to load steamui.dll";
+        String hint=SteamLibrary.diagnosticHint(dependencyLog);
+        if(!hint.contains("tier0_s.dll required by FileSystem_stdio.dll") || hint.contains("private")
+            || !SteamLibrary.diagnosticHint("Loaded steamwebhelper.exe").startsWith("No known")
+            || !SteamLibrary.diagnosticHint("Loaded FileSystem_stdio.dll\nCould not load module 'other.dll'").startsWith("No known")
+            || !SteamLibrary.diagnosticHint("status C000007B").contains("32/64")
+            || !SteamLibrary.diagnosticHint("status C0000139").contains("entry point"))
+            throw new AssertionError("Wine failure classification: "+hint);
         System.out.println("Wine log diagnostic hints passed");
     } finally {
         try(var paths=Files.walk(test)){
