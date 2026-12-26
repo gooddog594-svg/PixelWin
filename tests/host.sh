@@ -17,6 +17,7 @@ for file in tests/*Test.java; do
     echo "Running $name"
     case "$name" in
         WineProcessesTest) (ulimit -n 64; java -cp "$out" com.winlator.cmod.core.WineProcessesTest) ;;
+        SaveBackupTest) java -Xmx48m -cp "$out" SaveBackupTest ;;
         RuntimePackTest) java -cp "$out" RuntimePackTest "$@" ;;
         *) java -cp "$out" "$name" ;;
     esac

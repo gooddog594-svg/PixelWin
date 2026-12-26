@@ -52,7 +52,9 @@ public final class SaveBackup {
 
     private static void part(String value) throws IOException {
         if(value.isEmpty() || value.length()>180 || value.endsWith(".") || !value.equals(value.trim())
-                || value.matches("(?s).*[\\p{Cntrl}\\\\/:*?\"<>|].*"))
+                || value.getBytes(StandardCharsets.UTF_8).length>255
+                || value.matches("(?i)(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:[.].*)?")
+                || value.matches("(?s).*[\\p{Cntrl}\\u202A-\\u202E\\u2066-\\u2069\\\\/:*?\"<>|].*"))
             throw new IOException("Unsupported file or folder name in save.");
     }
 
@@ -147,21 +149,45 @@ public final class SaveBackup {
         return found;
     }
 
-    private static void relative(String name) throws IOException {
-        if(name.length()>512)throw new IOException("Save path is too long.");
-        String[] fields=name.split("/",-1);
-        if(fields.length>MAX_DEPTH)throw new IOException("Save folders are too deep.");
-        for(String field:fields)part(field);
+    // Wine resolves path components without regard to case. Check the whole tree
+    // while reviewing a ZIP so an entry can't double as a file and a directory.
+    private static final class PathNode {
+        final String spelling;
+        final Map<String,PathNode> children;
+
+        PathNode(String spelling,boolean directory){
+            this.spelling=spelling;
+            children=directory?new TreeMap<>(String.CASE_INSENSITIVE_ORDER):null;
+        }
+
+        void add(String name) throws IOException {
+            if(name.length()>512)throw new IOException("Save path is too long.");
+            String[] fields=name.split("/",-1);
+            if(fields.length>MAX_DEPTH)throw new IOException("Save folders are too deep.");
+            PathNode current=this;
+            for(int i=0;i<fields.length;i++){
+                String field=fields[i];
+                part(field);
+                boolean directory=i+1<fields.length;
+                PathNode node=current.children.get(field);
+                if(node==null){
+                    node=new PathNode(field,directory);
+                    current.children.put(field,node);
+                } else if(!directory || node.children==null || !field.equals(node.spelling)){
+                    throw new IOException("Conflicting file or folder names in save.");
+                }
+                current=node;
+            }
+        }
     }
 
     private static final class Limits {
         int files;
         long bytes;
-        final Set<String> names=new HashSet<>();
+        final PathNode root=new PathNode("",true);
         final byte[] buffer=new byte[65536];
         void add(String name,long length) throws IOException {
-            relative(name);
-            if(!names.add(name.toLowerCase(Locale.ROOT)))throw new IOException("Duplicate save filenames.");
+            root.add(name);
             if(++files>MAX_FILES || length<0 || length>MAX_BYTES-bytes)
                 throw new IOException("Choose a smaller save folder (up to 4,096 files and 256 MiB).");
             bytes+=length;

@@ -1,4 +1,4 @@
-# PixelWin 0.1.82-dev · experimental ARM64 build
+# PixelWin 0.1.83-dev · experimental ARM64 build
 
 Android 14+ development fork of Winlator Cmod aimed at Pixel 8a. Runs locally. No root, remote desktop, subscription, Windows ISO or separate PC is required for Lite setup. The launcher is tested on an Android 17 emulator without ARM guest libraries. A physical Pixel 8a, Wine, Steam sign-in and game launches still need device testing. Do not rely on the preview for important files or Steam credentials.
 
@@ -16,7 +16,7 @@ Wine log summaries also recognise loader errors for Windows programs and DLLs. A
 
 ## Local game saves
 
-Close the game first. In Lite choose **Local game saves → Back up**, select a folder and choose a private location in Android’s file picker. PixelWin checks the files in the ZIP, then reads back the exported document and compares its SHA-256 digest. Use **Check or restore** to review a backup without changing files. Confirm **Restore** to create a missing save folder in the selected environment. PixelWin refuses to replace existing folders and checks that the ZIP still matches what you reviewed.
+Close the game first. In Lite choose **Local game saves → Back up**, select a folder and choose a private location in Android’s file picker. PixelWin checks the files in the ZIP, then reads back the exported document and compares its SHA-256 digest. Use **Check or restore** to review a backup without changing files. The review also checks for conflicting file and folder names, unsupported Windows names and damaged file data. Confirm **Restore** to create a missing save folder in the selected environment. PixelWin refuses to replace existing folders and checks that the ZIP still matches what you reviewed.
 
 This covers individual local folders in `users/xuser/Saved Games`, `users/xuser/Documents/My Games` and the selected Steam client’s `userdata/<account>/<app>/remote`. For Steam restores the same account folder must already exist. No Steam Cloud operations are performed. Linked folders, other save locations, game installs, settings outside the chosen folder and empty directories are excluded. Maximum 4,096 files, 16 levels and 256 MiB per backup. ZIPs are unencrypted and may include account numbers and private save data. Keep originals until you check the backup. If a broken runtime leaves the local environment intact, **Back up saves before repair** is available from setup.
 
@@ -49,6 +49,8 @@ The game list and pinned shortcuts recognise mixed-case manifest filenames. If a
 The emulator job uses a separate test APK signed only for the disposable emulator. It creates a synthetic environment with an interrupted Steam setup, a registry suggestion and two game records. UI automation checks the review dialog, saved location, reminder dismissal, cold start and game library rescan. The test data contains no runnable guest code. The test APK is never included in the app download.
 
 The optional **Steam recovery endurance** workflow runs three serial batches in English, Turkish and Japanese JVM locales. Each batch tests 760 disconnects and uses a fresh child JVM per cycle. It cycles through all three supported save roots, checks offline and interrupted restores, verifies the restored bytes, then confirms later progress cannot be overwritten. The child publishes its startup record before a 1.6-second offline interval. The parent checks the saved stage and delayed error separately from the JVM startup time. Allow around 70 minutes for a full run. No Steam account, game files or network drives are used.
+
+Use `PW_SAVE_LIMITS=1 bash tests/host.sh` to check 256 MiB and 4,096-file backups with a 48 MiB Java heap. The optional runtime check includes these tests.
 
 The host suite runs 30 Steam recovery cycles. Use `PW_RECOVERY_SAMPLE=1 bash tests/host.sh` for another 100 delayed cycles in each of the three locales, or select both runtime and recovery options on the Android workflow. These checks require two distinct DLL names on opposite sides of the interruption, without the private directory name. For an extended check on Linux, run `PW_CYCLES=2880 PW_PAUSE_MS=3000 bash tests/host.sh`. It uses synthetic files, cycles between three Wine homes, disconnects and restores a mapped drive, and checks saved data. The pause is in milliseconds per drive disconnect.
 

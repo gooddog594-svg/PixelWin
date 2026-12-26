@@ -39,6 +39,7 @@ jobs:
           python3 tests/runtime.py "$RUNNER_TEMP/runtime.apk" "$PW_RUNTIME_FIXTURES"
           bash tests/host.sh "$RUNNER_TEMP/runtime.apk"
         env:
+          PW_SAVE_LIMITS: "1"
           PW_RECOVERY_SAMPLE: ${{ (inputs.sample_recovery || contains(github.event.head_commit.message, '[sample recovery]')) && '1' || '0' }}
       - name: Check Valve installer against the pinned build without running it
         if: ${{ !cancelled() }}

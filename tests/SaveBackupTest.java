@@ -21,6 +21,39 @@ public final class SaveBackupTest {
             }
         }
     }
+    // Run with PW_SAVE_LIMITS=1 on a small heap. Keep the data off the heap.
+    static void boundaries(File from,File to,File archive)throws Exception{
+        String key="Saved Games/Large";
+        Path source=Files.createDirectories(from.toPath().resolve("users/xuser/"+key));
+        Path file=source.resolve("slot.dat");
+        byte[] block=new byte[16384];
+        new Random(42).nextBytes(block);
+        try(OutputStream out=new BufferedOutputStream(Files.newOutputStream(file))){
+            for(int i=0;i<16384;i++){
+                block[0]=(byte)i;
+                out.write(block);
+            }
+        }
+        SaveBackup.Summary full=SaveBackup.create(from,key,archive);
+        check(full.files==1 && full.bytes==(256L<<20),"maximum size");
+        SaveBackup.restore(to,archive,full);
+        check(Files.mismatch(file,to.toPath().resolve("users/xuser/"+key+"/slot.dat"))==-1,"large save bytes");
+        Files.write(file,new byte[]{1},StandardOpenOption.APPEND);
+        reject(()->SaveBackup.create(from,key,archive));
+        Files.delete(file);
+        String[] entries=new String[4097];
+        for(int i=0;i<entries.length;i++)entries[i]="profile/slot"+i;
+        makeZip(archive,"Saved Games/Count",Arrays.copyOf(entries,4096));
+        SaveBackup.Summary count=SaveBackup.inspect(archive);
+        check(count.files==4096 && count.bytes==4096,"maximum file count");
+        SaveBackup.restore(to,archive,count);
+        try(var files=Files.list(to.toPath().resolve("users/xuser/Saved Games/Count/profile"))){
+            check(files.count()==4096,"missing restored files");
+        }
+        makeZip(archive,"Saved Games/Too many",entries);
+        reject(()->SaveBackup.inspect(archive));
+        System.out.println("Verified 256 MiB streaming restore and 4096 entries, rejected both above the limit");
+    }
     public static void main(String[] args)throws Exception{
         Path temp=Files.createTempDirectory("save-test");
         try {
@@ -72,7 +105,7 @@ public final class SaveBackupTest {
             try(RandomAccessFile changed=new RandomAccessFile(archive,"rw")){changed.setLength(36);}
             reject(()->SaveBackup.inspect(archive));
             reject(()->SaveBackup.restore(to,archive,report));
-            for(String unsafe:new String[]{"..",".","bad\\name","nested/../bad","/file","two//parts","C:foo","trailing."}){
+            for(String unsafe:new String[]{"..",".","CON","Aux.txt","LPT1.dat","bad\u202e.sav","値".repeat(86),"bad\\name","nested/../bad","/file","two//parts","C:foo","trailing."}){
                 makeZip(archive,key,unsafe);
                 reject(()->SaveBackup.inspect(archive));
             }
@@ -80,14 +113,25 @@ public final class SaveBackupTest {
             reject(()->SaveBackup.inspect(archive));
             makeZip(archive,key,"File.sav","file.sav");
             reject(()->SaveBackup.inspect(archive));
-            makeZip(archive,"Saved Games/Blocked","slot","slot/game");
+            for(String[] split:new String[][]{
+                    {"slot","slot/game"},{"slot/game","slot"},{"slot/game","SLOT"},
+                    {"slot/a","Slot/b"},{"fıle.sav","FILE.SAV"},{"a/slot/one","a/Slot/two"}}){
+                makeZip(archive,"Saved Games/Blocked",split);
+                reject(()->SaveBackup.inspect(archive));
+            }
+            makeZip(archive,"Saved Games/Blocked","slot/one","slot/two");
             Path target=to.toPath().resolve("users/xuser/Saved Games");
-            SaveBackup.Summary bad=SaveBackup.inspect(archive);
-            reject(()->SaveBackup.restore(to,archive,bad));
+            SaveBackup.Summary ready=SaveBackup.inspect(archive);
+            SaveBackup.checkDestination(to,ready);
             try(var files=Files.list(target)){check(files.count()==1,"partial save visible");}
             Files.createSymbolicLink(target.resolve("Blocked"),src);
-            reject(()->SaveBackup.checkDestination(to,bad));
+            reject(()->SaveBackup.checkDestination(to,ready));
             check(Files.isSymbolicLink(target.resolve("Blocked")),"replaced existing link");
+            makeZip(archive,key,"a/".repeat(15)+"last");
+            check(SaveBackup.inspect(archive).files==1,"allowed depth");
+            makeZip(archive,key,"a/".repeat(16)+"last");
+            reject(()->SaveBackup.inspect(archive));
+            if("1".equals(System.getenv("PW_SAVE_LIMITS")))boundaries(from,to,archive);
             System.out.println("Save ZIP round trip, scope, broken archives, collision and recovery checks passed");
         } finally {
             try(var files=Files.walk(temp)){
