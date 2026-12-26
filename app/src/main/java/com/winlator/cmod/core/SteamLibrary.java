@@ -15,13 +15,35 @@ public final class SteamLibrary {
     }
 
     public static File client(File drive) {
+        File bootstrap = null;
         for (String path : CLIENTS) {
             File dir = drive;
             for (String part : path.split("/")) dir = child(dir, part);
             File exe = child(dir, "steam.exe");
-            if (exe.isFile() && exe.length() > 0) return exe;
+            if (!usable(exe)) continue;
+            if (usable(child(dir, "steamui.dll")) && usable(filesystem(dir))) return exe;
+            // A fresh installer still needs to run to download its modules.
+            if (bootstrap == null) bootstrap = exe;
         }
-        return null;
+        return bootstrap;
+    }
+
+    private static boolean usable(File file) {
+        return file.isFile() && file.length() > 0 && file.canRead();
+    }
+
+    private static File filesystem(File dir) {
+        return child(child(dir, "bin"), "FileSystem_stdio.dll");
+    }
+
+    public static String winePath(File drive, String target, String existing) {
+        if (!steamSession(target) || "setup".equals(target)) return existing;
+        File exe = client(drive);
+        if (exe == null) return existing;
+        File dir = exe.getParentFile();
+        String root = "C:\\" + drive.toPath().relativize(dir.toPath()).toString().replace('/', '\\');
+        String paths = root + ";" + root + "\\" + child(dir, "bin").getName();
+        return existing.isEmpty() ? paths : paths + ";" + existing;
     }
 
     public static boolean steamSession(String target) {
@@ -46,11 +68,13 @@ public final class SteamLibrary {
         StringBuilder report = new StringBuilder();
         String relative = drive.toPath().relativize(dir.toPath()).toString().replace('/', '\\');
         report.append("Steam folder: C:\\").append(relative).append("\n");
-        if (!ui.isFile() || ui.length() == 0)
-            report.append("steamui.dll is missing or empty. Run Steam setup again in the same folder.");
+        File fs = filesystem(dir);
+        report.append("steamui.dll: ").append(fileState(ui));
+        report.append("\nbin\\FileSystem_stdio.dll: ").append(fileState(fs));
+        if (!usable(ui) || !usable(fs))
+            report.append("\nIf a DLL is missing or empty, let Steam finish updating or rerun Steam setup in this folder.");
         else
-            report.append("steamui.dll is present (").append(ui.length())
-                  .append(" bytes). If it fails to load, check Wine DLL diagnostics.");
+            report.append("\nIf loading fails, check Wine diagnostics for missing dependencies.");
         report.append("\nsteamclient.dll: ").append(fileState(child(dir, "steamclient.dll")));
         report.append("\nsteamwebhelper.exe: ").append(webHelperState(dir));
         report.append("\nSteam package folder: ").append(packageState(dir));
@@ -122,11 +146,13 @@ public final class SteamLibrary {
         if (log == null || log.isBlank())
             return "No Wine output captured yet. Run a diagnostic or safe-mode launch first.";
         String lower = log.toLowerCase(Locale.ROOT);
-        if (lower.contains("failed to load steamui") || lower.contains("steamui.dll"))
-            return "SteamUI failed to load. Try safe-mode launch; if it persists, rerun Steam setup in the same folder.";
         Matcher missing = MISSING_DLL.matcher(log);
         if (missing.find())
             return "Wine could not load " + missing.group(1) + ". Rerun Steam setup in the same folder, or check the log for which component needs it.";
+        if (lower.contains("filesystem_stdio.dll") && lower.contains("could not load module"))
+            return "Steam could not load bin\\FileSystem_stdio.dll. Check the Steam folder report and Wine dependency errors.";
+        if (lower.contains("failed to load steamui"))
+            return "SteamUI failed to load. Check steamui.dll and bin\\FileSystem_stdio.dll in the Steam folder report.";
         if (lower.contains("c0000135"))
             return "A required DLL was not found (c0000135). Rerun Steam setup in the same folder and check the log tail.";
         if (lower.contains("steamwebhelper") || lower.contains("cef"))

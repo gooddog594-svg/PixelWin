@@ -1796,6 +1796,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         // Let Box64 inside Wine see this config
         envVars.put("BOX64_RCFILE", file.getAbsolutePath());
 
+        String steamPath = com.winlator.cmod.core.SteamLibrary.winePath(
+                new File(container.getRootDir(), ".wine/drive_c"),
+                getIntent().getStringExtra("pixelwin"), envVars.get("WINEPATH"));
+        if (!steamPath.isEmpty()) envVars.put("WINEPATH", steamPath);
+
         // Pass final envVars to the launcher
         if (directLaunch) {
             envVars.put("WINEDLLOVERRIDES", com.winlator.cmod.core.SteamLibrary.skipMenuBuilder(

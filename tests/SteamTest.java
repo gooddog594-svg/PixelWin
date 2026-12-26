@@ -81,6 +81,25 @@ public class SteamTest {
         Files.writeString(steam.resolve("steamclient.dll"),"test");
         Path helper=Files.createDirectories(steam.resolve("bin/cef/cef.win64")).resolve("steamwebhelper.exe");
         Files.writeString(helper,"test");
+        Path fs=steam.resolve("bin/filesystem_STDIO.dll");
+        Files.writeString(fs,"");
+        if(!SteamLibrary.clientStatus(drive.toFile()).contains("FileSystem_stdio.dll: empty"))
+            throw new AssertionError("empty filesystem module");
+        Files.writeString(fs,"test");
+        Path stale=Files.createDirectories(drive.resolve("Program Files (x86)/Steam")).resolve("steam.exe");
+        Files.writeString(stale,"test");
+        String root="C:\\Program Files\\Steam";
+        if(!SteamLibrary.client(drive.toFile()).equals(steam.resolve("Steam.exe").toFile())
+           || !SteamLibrary.winePath(drive.toFile(),"game:20","extra").equals(root+";"+root+"\\bin;extra")
+           || !SteamLibrary.winePath(drive.toFile(),"steam","").equals(root+";"+root+"\\bin")
+           || !SteamLibrary.winePath(drive.toFile(),"setup","extra").equals("extra")
+           || !SteamLibrary.winePath(drive.toFile(),"desktop","").isEmpty())
+            throw new AssertionError("Steam module search path or client selection");
+        Files.delete(stale);
+        if(!SteamLibrary.diagnosticHint("Fatal Error: Could not load module 'bin/FileSystem_stdio.dll'").contains("FileSystem_stdio.dll")
+           || !SteamLibrary.diagnosticHint("import_dll Library tier0_s.dll (which is needed by steamui.dll) not found").contains("tier0_s.dll")
+           || !SteamLibrary.diagnosticHint("Loaded steamui.dll").startsWith("No known"))
+            throw new AssertionError("Steam dependency diagnosis");
         String complete=SteamLibrary.clientStatus(drive.toFile());
         if(!complete.contains("steamclient.dll: present") || !complete.contains("steamwebhelper.exe: present"))
             throw new AssertionError("complete client report: "+complete);
