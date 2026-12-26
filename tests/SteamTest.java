@@ -377,6 +377,18 @@ public class SteamTest {
         System.out.println("Steam UI file type, architecture, truncation and recovery passed");
         if(SteamLibrary.startupHold(drive.toFile(),false)!=null || SteamLibrary.startupHold(drive.toFile(),true)==null)
             throw new AssertionError("setup reminder");
+        String fatal=SteamLibrary.diagnosticHint("Fatal Error: Could not load module 'bin/FileSystem_stdio.dll'\nFailed to load steamui.dll");
+        if(!fatal.contains("FileSystem_stdio.dll") || !fatal.contains("steamui.dll"))throw new AssertionError(fatal);
+        Path bin=Files.createDirectory(steam.resolve("Bin"));
+        Path fsDll=Files.write(bin.resolve("filesystem_stdio.DLL"),library(false));
+        if(!SteamLibrary.fileReport(drive.toFile()).contains("FileSystem_stdio.dll  ·  passed file checks")
+            || !SteamLibrary.recoveryPath(drive.toFile(),steam.toFile(),"D:\\old").equals("C:\\Program Files\\Steam;C:\\Program Files\\Steam\\Bin;D:\\old"))
+            throw new AssertionError("Steam recovery path");
+        Files.write(fsDll,library(true));
+        if(!SteamLibrary.fileReport(drive.toFile()).contains("64-bit DLL beside 32-bit"))throw new AssertionError();
+        Files.delete(fsDll);
+        Files.delete(bin);
+        System.out.println("Steam filesystem module and recovery path passed");
         String report=SteamLibrary.fileReport(drive.toFile());
         if(!report.contains("steamui.dll  ·  1024 bytes") || !report.contains("steamclient.dll  ·  missing")
             || report.contains(drive.toString()))throw new AssertionError(report);

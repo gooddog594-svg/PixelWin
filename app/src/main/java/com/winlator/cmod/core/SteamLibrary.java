@@ -511,7 +511,7 @@ public final class SteamLibrary {
         private final Map<String,String> errors = new LinkedHashMap<>();
         private String nativeError = "";
         private String shellProblem = "";
-        private boolean steamUI;
+        private boolean steamUI, filesystem;
         private boolean diskFull;
 
         boolean accept(String line) {
@@ -528,6 +528,10 @@ public final class SteamLibrary {
             }
             boolean uiFailure=lower.contains("failed to load steamui.dll") || lower.contains("could not load steamui.dll");
             if(uiFailure)steamUI=true;
+            if(lower.contains("could not load module") && lower.contains("filesystem_stdio.dll")){
+                filesystem=true;
+                return true;
+            }
             Matcher shell = SHELL_MISSING.matcher(line);
             if (shell.find()) {
                 String what = Objects.toString(shell.group(1),shell.group(2)).toLowerCase(Locale.ROOT);
@@ -572,6 +576,8 @@ public final class SteamLibrary {
         String summary() {
             if(diskFull)return "Storage may be full. Free space on the phone and retry the update.";
             if(!nativeError.isEmpty())return nativeError;
+            if(errors.isEmpty() && filesystem)
+                return "Steam could not load bin\\FileSystem_stdio.dll"+(steamUI?" and steamui.dll":"")+". Open Steam DLL recovery to check both files and their dependencies.";
             if(errors.isEmpty())return steamUI
                 ? "Steam reported that steamui.dll could not load. Check Steam troubleshooting for its location and file status. A dependency may be missing."
                 : shellProblem;
@@ -700,6 +706,28 @@ public final class SteamLibrary {
         return null;
     }
 
+    private static String filesystemIssue(File exe) {
+        File bin=child(exe.getParentFile(),"bin");
+        if(Files.isSymbolicLink(bin.toPath()))return "linked bin folder skipped";
+        if(!bin.isDirectory())return "bin folder missing or inaccessible";
+        return dllIssue(child(bin,"FileSystem_stdio.dll"),checkImage(exe,false).bits);
+    }
+
+    // Only for the explicitly requested direct Steam recovery session.
+    public static String recoveryPath(File drive,File directory,String previous) {
+        File exe=client(drive);
+        if(exe==null || !exe.getParentFile().equals(directory) || !savedIssue(drive).isEmpty())
+            throw new IllegalStateException("Check the selected Steam location before recovery.");
+        String relative=drive.toPath().relativize(directory.toPath()).toString();
+        if(relative.isEmpty() || relative.contains(";"))
+            throw new IllegalStateException("Choose a Steam subfolder without semicolons for DLL recovery.");
+        String path="C:\\"+relative.replace('/','\\');
+        File bin=child(directory,"bin");
+        if(Files.isSymbolicLink(bin.toPath()))throw new IllegalStateException("Linked Steam bin folder skipped.");
+        if(bin.isDirectory())path+=";"+path+"\\"+bin.getName();
+        return previous==null || previous.isEmpty()?path:path+";"+previous;
+    }
+
     public static String fileReport(File drive) {
         File exe = client(drive);
         if (exe == null) return missingClient(drive);
@@ -717,6 +745,8 @@ public final class SteamLibrary {
             if (issue == null || "present".equals(issue)) report.append(f.length()).append(" bytes");
             else report.append(issue);
         }
+        String fs=filesystemIssue(exe);
+        report.append("\nbin\\FileSystem_stdio.dll  ·  ").append(fs==null?"passed file checks":fs);
         return report.toString();
     }
 

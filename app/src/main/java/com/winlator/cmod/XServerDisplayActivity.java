@@ -189,6 +189,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private KeyValueSet dxwrapperConfig;
     private String startupSelection;
     private boolean directLaunch;
+    private File recoveryDirectory;
     private WineInfo wineInfo;
     private final EnvVars envVars = new EnvVars();
     private boolean firstTimeBoot = false;
@@ -724,6 +725,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 ? getSharedPreferences("profiles",0).getInt("direct:"+selected.substring(5),0) : 0;
         directLaunch=shortcut==null && !getIntent().getBooleanExtra("steam_diagnostics", false) && com.winlator.cmod.core.SteamLibrary.directLaunch(
                 selected,getSharedPreferences("output",0).getBoolean("direct",false),directOverride);
+        if(shortcut==null && "steam".equals(selected) && getIntent().getBooleanExtra("steam_dll_recovery",false))
+            directLaunch=true;
         if(selected!=null && selected.startsWith("game:")){
             SharedPreferences profiles=getSharedPreferences("profiles",0);
             String gameId=selected.substring(5);
@@ -2032,6 +2035,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         else if (!enableWineDebug && (com.winlator.cmod.core.SteamLibrary.steamSession(pixelTarget)
                 || "desktop".equals(pixelTarget)))
             envVars.put("WINEDEBUG", "-all,err+module");
+        if(recoveryDirectory!=null && directLaunch)
+            envVars.put("WINEPATH",com.winlator.cmod.core.SteamLibrary.recoveryPath(
+                new File(container.getRootDir(),".wine/drive_c"),recoveryDirectory,envVars.get("WINEPATH")));
         guestProgramLauncherComponent.setEnvVars(envVars);
         guestProgramLauncherComponent.setTerminationCallback((status) -> finish());
 
@@ -3003,6 +3009,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                         getIntent().getBooleanExtra("steam_safe_mode", false),
                         getIntent().getStringExtra("expected_steam_client"));
                 bionicLauncher.setSteamDirectory(steam.directory);
+                if("steam".equals(launch) && getIntent().getBooleanExtra("steam_dll_recovery",false))
+                    recoveryDirectory=steam.directory;
                 args = steam.command;
             }
             else if ("import".equals(launch)) args = "\"C:\\PixelWin.exe\"";

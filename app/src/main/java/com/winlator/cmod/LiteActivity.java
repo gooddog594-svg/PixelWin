@@ -414,6 +414,7 @@ public final class LiteActivity extends AppCompatActivity {
             if(installed){
                 action("Open Steam",true,()->launch("steam",false,false,homeClient));
                 action("Installed Steam games",false,this::games);
+                action("Steam DLL recovery",false,()->steamRecovery(homeClient));
             }
             action("Search C: for Steam",!installed,this::searchSteamDrive);
             action("Steam troubleshooting",false,()->steamDiagnostics(homeClient));
@@ -940,6 +941,9 @@ public final class LiteActivity extends AppCompatActivity {
         startSession(target,diagnostics,safeMode,selectedClient);
     }
     private void startSession(String target,boolean diagnostics,boolean safeMode,File selectedClient){
+        startSession(target,diagnostics,safeMode,selectedClient,false);
+    }
+    private void startSession(String target,boolean diagnostics,boolean safeMode,File selectedClient,boolean recovery){
         String generation=null;
         if(SteamLibrary.steamSession(target)){
             SharedPreferences settings=getPreferences(0);
@@ -954,7 +958,7 @@ public final class LiteActivity extends AppCompatActivity {
                 .remove("steamOwner:"+lite.id).remove("steamWindows:"+lite.id).remove("steamHints:"+lite.id).apply();
         }
         startActivity(new Intent(this,XServerDisplayActivity.class).putExtra("container_id",lite.id).putExtra("pixelwin",target).putExtra("steam_diagnostics",diagnostics).putExtra("steam_safe_mode",safeMode)
-            .putExtra("setup_generation",generation)
+            .putExtra("steam_dll_recovery",recovery).putExtra("setup_generation",generation)
             .putExtra("expected_steam_client",selectedClient==null?null:selectedClient.getAbsolutePath()));
     }
     private static String profileLabel(int i){
@@ -1343,6 +1347,26 @@ public final class LiteActivity extends AppCompatActivity {
         dialog.dismiss();
         home();
         status.setText(SteamLibrary.location(root));
+    }
+
+    private void steamRecovery(File expected){
+        File root=drive("");
+        if(!expected.equals(SteamLibrary.client(root)) || !SteamLibrary.savedIssue(root).isEmpty()){
+            error("Choose a valid Steam location first.");
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Steam DLL recovery")
+            .setMessage(SteamLibrary.fileReport(root)+"\n\nIf the files pass, try a direct launch with Steam and its bin folder on Wine’s DLL search path. This applies once and records a diagnostic log. Only use a trusted installation.\n\nFor missing or damaged files, back up saves, then run Valve setup in the same Steam folder.")
+            .setNegativeButton("Cancel",null)
+            .setNeutralButton("Run setup",(d,w)->installSteam())
+            .setPositiveButton("Retry direct",(d,w)->{
+                if(!foreground || !expected.equals(SteamLibrary.client(root)) || !root.equals(drive(""))
+                        || !SteamLibrary.savedIssue(root).isEmpty()){
+                    error("Steam location changed. Check Choose Steam location.");
+                    return;
+                }
+                startSession("steam",true,false,expected,true);
+            }).show();
     }
 
     private void steamDiagnostics(File expectedClient){
